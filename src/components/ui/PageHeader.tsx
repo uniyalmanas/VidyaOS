@@ -28,30 +28,32 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   className = '',
   onBack
 }) => {
-  // Auto-detect back handler if not explicitly provided but parent breadcrumb has an onClick
-  const effectiveBack = onBack || (breadcrumbs && breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2]?.onClick : undefined);
+  const effectiveBack =
+    onBack || (breadcrumbs && breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2]?.onClick : undefined);
 
   return (
-    <div className={`space-y-2 pb-4 sm:pb-5 border-b border-black/[0.08] dark:border-white/[0.08] ${className}`}>
-      {/* Breadcrumb Path */}
+    <div className={`space-y-2.5 border-b border-[var(--fb-border)] pb-4 ${className}`}>
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[10px] sm:text-xs text-[#86868B] font-apple-text overflow-x-auto no-scrollbar whitespace-nowrap min-w-0">
+        <nav
+          aria-label="Breadcrumb"
+          className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap text-[11px] text-[var(--fb-text-secondary)]"
+        >
           {breadcrumbs.map((item, idx) => {
             const isLast = idx === breadcrumbs.length - 1;
             return (
               <React.Fragment key={idx}>
-                {idx > 0 && <ChevronRight className="w-3.5 h-3.5 flex-shrink-0 text-[#86868B]/60" />}
+                {idx > 0 && <ChevronRight className="h-3 w-3 flex-shrink-0 opacity-60" />}
                 {item.onClick && !isLast ? (
                   <button
                     type="button"
                     onClick={item.onClick}
-                    className="text-[#0071E3] dark:text-[#2997FF] hover:underline font-medium transition cursor-pointer inline-flex items-center gap-1 focus:outline-none"
+                    className="inline-flex items-center font-medium text-[var(--fb-primary)] transition hover:underline"
                     title={`Back to ${item.label}`}
                   >
                     {item.label}
                   </button>
                 ) : (
-                  <span className={isLast ? "font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]" : "text-[#86868B]"}>
+                  <span className={isLast ? 'font-semibold text-[var(--fb-text-primary)]' : ''}>
                     {item.label}
                   </span>
                 )}
@@ -61,37 +63,32 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
         </nav>
       )}
 
-      {/* Main Title Row & Actions */}
-      <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1 min-w-0">
-          <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-2">
             {effectiveBack && (
               <button
                 type="button"
                 onClick={effectiveBack}
-                className="p-1.5 -ml-1 rounded-full text-[#86868B] hover:text-[#1D1D1F] hover:bg-black/[0.04] dark:text-[#86868B] dark:hover:text-white dark:hover:bg-white/[0.08] transition cursor-pointer flex-shrink-0 focus:outline-none"
+                className="-ml-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-[var(--fb-text-secondary)] transition hover:bg-[var(--fb-bg-surface-hover)] hover:text-[var(--fb-text-primary)]"
                 title="Go back"
                 aria-label="Go back"
               >
-                <ArrowLeft className="w-5 h-5 stroke-[2.2]" />
+                <ArrowLeft className="h-4 w-4" />
               </button>
             )}
-            <h1 className="text-lg sm:text-2xl font-semibold font-apple-display tracking-[-0.04em] text-[#1D1D1F] dark:text-[#F5F5F7] truncate">
+            <h1 className="truncate text-xl font-semibold tracking-[-0.03em] text-[var(--fb-text-primary)] sm:text-2xl">
               {title}
             </h1>
-            {badge && <div className="flex-shrink-0">{badge}</div>}
+            {badge && <div className="hidden flex-shrink-0 md:block">{badge}</div>}
           </div>
-          {subtitle && (
-            <p className="text-[11px] sm:text-sm text-[#86868B] font-apple-text leading-relaxed break-words">
-              {subtitle}
-            </p>
-          )}
+          {subtitle && <p className="mt-1 text-xs text-[var(--fb-text-secondary)]">{subtitle}</p>}
         </div>
 
-        {actions && <div className="flex items-center flex-wrap gap-2 flex-shrink-0">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
 
-      {children && <div className="pt-2">{children}</div>}
+      {children && <div className="pt-1">{children}</div>}
     </div>
   );
 };

@@ -29,22 +29,33 @@
     --fb-saffron: #FF9933;
     --fb-accent-text: #9A3412;
 
-    /* Apple Surfaces & Backgrounds */
-    --fb-bg-app: #F3F4F8;
+    /* VidyaOS application surfaces — neutral, high-clarity SaaS palette */
+    --fb-bg-app: #F7F8FA;
     --fb-bg-surface: #FFFFFF;
-    --fb-bg-surface-hover: rgba(0, 0, 0, 0.04);
-    --fb-bg-surface-active: rgba(0, 0, 0, 0.08);
+    --fb-bg-surface-hover: rgba(17, 24, 39, 0.035);
+    --fb-bg-surface-active: rgba(17, 24, 39, 0.07);
 
-    /* Apple Translucent Hairline Borders */
-    --fb-border: rgba(0, 0, 0, 0.08);
-    --fb-border-subtle: rgba(0, 0, 0, 0.04);
-    --fb-border-strong: rgba(0, 0, 0, 0.16);
+    /* VidyaOS hairline borders */
+    --fb-border: rgba(17, 24, 39, 0.10);
+    --fb-border-subtle: rgba(17, 24, 39, 0.06);
+    --fb-border-strong: rgba(17, 24, 39, 0.18);
 
-    /* Apple Typography (SF Pro Hierarchy) */
-    --fb-text-primary: #1D1D1F;
-    --fb-text-secondary: #86868B;
-    --fb-text-muted: #A1A1A6;
+    /* VidyaOS typography hierarchy */
+    --fb-text-primary: #111827;
+    --fb-text-secondary: #6B7280;
+    --fb-text-muted: #9CA3AF;
     --fb-text-inverse: #FFFFFF;
+
+    /* Shared layout + component scale */
+    --ui-header-height: 64px;
+    --ui-sidebar-width: 248px;
+    --ui-page-padding: 24px;
+    --ui-section-gap: 20px;
+    --ui-card-padding: 16px;
+    --ui-radius-card: 12px;
+    --ui-radius-control: 8px;
+    --ui-control-height: 40px;
+    --ui-row-height: 64px;
 
     /* Apple iOS Semantic Status */
     --fb-status-success: #34C759;
@@ -60,11 +71,11 @@
     --fb-status-info-bg: rgba(60, 60, 67, 0.08);
     --fb-status-info-border: rgba(60, 60, 67, 0.18);
 
-    /* Apple Diffused Ambient Shadows */
+    /* Restrained, production-grade elevation */
     --fb-shadow-xs: 0 1px 2px 0 rgba(17, 24, 39, 0.04);
-    --fb-shadow-sm: 0 2px 8px 0 rgba(17, 24, 39, 0.06);
-    --fb-shadow-md: 0 4px 16px 0 rgba(17, 24, 39, 0.08);
-    --fb-shadow-lg: 0 12px 32px -8px rgba(17, 24, 39, 0.14);
+    --fb-shadow-sm: 0 1px 3px 0 rgba(17, 24, 39, 0.06);
+    --fb-shadow-md: 0 4px 12px -2px rgba(17, 24, 39, 0.08);
+    --fb-shadow-lg: 0 12px 28px -8px rgba(17, 24, 39, 0.14);
     --fb-glow-primary: 0 4px 20px -4px rgba(79, 70, 229, 0.45);
     --fb-glow-accent: 0 4px 20px -4px rgba(234, 88, 12, 0.40);
 
@@ -78,7 +89,7 @@
   }
 
   html {
-    background: #F3F4F8;
+    background: var(--fb-bg-app);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -87,16 +98,16 @@
   body {
     margin: 0;
     min-height: 100vh;
-    background: var(--fb-bg-app, #F3F4F8);
+    background: var(--fb-bg-app);
     color: var(--fb-text-primary);
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
-    letter-spacing: -0.02em;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -0.01em;
     -webkit-tap-highlight-color: transparent;
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
 
   html, body, #root {
-    background-color: var(--fb-bg-app, #F3F4F8);
+    background-color: var(--fb-bg-app);
     background-image: none;
   }
 
@@ -181,20 +192,20 @@
 }
 
 @layer utilities {
-  /* Apple San Francisco & Human Interface Font Stacks */
+  /* Consistent product typography — Inter first, native fallbacks after */
   .font-apple-display {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro", "Inter", system-ui, sans-serif;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     letter-spacing: -0.025em;
   }
   .font-apple-text {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Inter", system-ui, sans-serif;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
     letter-spacing: -0.01em;
   }
   .font-google-sans {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Google Sans", "Inter", system-ui, sans-serif;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   }
   .font-inter {
-    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Inter", system-ui, sans-serif;
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   }
   .font-mono-code {
     font-family: 'JetBrains Mono', monospace;
@@ -546,6 +557,40 @@
   /* High-legibility Tabular Figures */
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Core application surfaces — used by the shared UI kit */
+  .app-surface {
+    background-color: var(--fb-bg-surface);
+    border: 1px solid var(--fb-border);
+    border-radius: var(--ui-radius-card);
+  }
+
+  .app-surface-muted {
+    background-color: var(--fb-bg-app);
+    border: 1px solid var(--fb-border-subtle);
+    border-radius: var(--ui-radius-card);
+  }
+
+  .app-control {
+    min-height: var(--ui-control-height);
+    border-radius: var(--ui-radius-control);
+    border: 1px solid var(--fb-border-strong);
+    background-color: var(--fb-bg-surface);
+    color: var(--fb-text-primary);
+  }
+
+  .app-focus-ring:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--fb-bg-surface), 0 0 0 4px var(--fb-primary-border);
+  }
+
+  .text-secondary {
+    color: var(--fb-text-secondary);
+  }
+
+  .text-muted {
+    color: var(--fb-text-muted);
   }
 
   /* Premium Glassmorphic Surfaces */

@@ -53,8 +53,8 @@ interface SidebarProps {
   onToggleCollapsed: () => void;
 }
 
-const DEFAULT_WIDTH = 220;
-const MIN_WIDTH = 180;
+const DEFAULT_WIDTH = 248;
+const MIN_WIDTH = 208;
 const MAX_WIDTH = 320;
 const COLLAPSED_WIDTH = 64;
 
@@ -79,7 +79,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       if (saved) {
         const parsed = parseInt(saved, 10);
         if (!isNaN(parsed) && parsed >= MIN_WIDTH) {
-          return parsed === 256 ? DEFAULT_WIDTH : Math.min(parsed, MAX_WIDTH);
+          return parsed === 220 || parsed === 256 ? DEFAULT_WIDTH : Math.min(parsed, MAX_WIDTH);
         }
       }
     }
@@ -265,7 +265,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ? (typeof window !== 'undefined' && window.innerWidth >= 768 ? `${isCollapsed ? COLLAPSED_WIDTH : sidebarWidth}px` : undefined)
             : '0px'
         }}
-        className={`bg-white dark:bg-[#1C1C1E] border-r border-black/[0.08] dark:border-white/[0.08] flex flex-col flex-shrink-0 select-none relative ${
+        className={`flex flex-shrink-0 select-none flex-col border-r border-[var(--fb-border)] bg-[var(--fb-bg-surface)] relative ${
           isResizing ? 'transition-none select-none' : 'transition-[width,opacity] duration-300 ease-in-out'
         } ${
           isOpen
@@ -283,7 +283,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className={`hidden md:flex items-center justify-center absolute top-0 -right-1 w-2.5 h-full cursor-col-resize z-30 group select-none transition-colors ${
               isResizing ? 'bg-[#0071E3]' : 'hover:bg-[#0071E3]/40'
             }`}
-            title="Drag to resize sidebar width · Double-click to reset (220px)"
+            title="Drag to resize sidebar width · Double-click to reset (248px)"
             aria-label="Drag to resize sidebar width"
           >
             {/* Grip indicator pill on hover/drag */}
@@ -368,8 +368,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       isCollapsed ? 'md:justify-center md:px-2 md:py-2.5 md:space-x-0' : ''
                     } ${
                       isActive
-                        ? 'bg-[#EAF4FF] dark:bg-[#112A43] text-[#005ECF] dark:text-[#5AC8FA] font-bold shadow-2xs'
-                        : 'text-[#86868B] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] hover:text-[#1D1D1F] dark:hover:text-white font-medium'
+                        ? 'bg-[var(--fb-primary-subtle)] font-semibold text-[var(--fb-primary)]'
+                        : 'text-[var(--fb-text-secondary)] font-medium hover:bg-[var(--fb-bg-surface-hover)] hover:text-[var(--fb-text-primary)]'
                     }`}
                   >
                     {/* Active Left Indicator Bar — slides between items via shared layoutId */}
@@ -377,16 +377,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <motion.span
                         layoutId="sidebar-active"
                         transition={tSpring}
-                        className="absolute left-1 top-2 bottom-2 w-1 rounded-full bg-[#0071E3]"
+                        className="absolute bottom-2 left-1 top-2 w-0.5 rounded-full bg-[var(--fb-primary)]"
                         aria-hidden="true"
                       />
                     )}
 
                     <Icon
-                      className={`w-4 h-4 flex-shrink-0 transition-colors ${
+                      className={`h-4 w-4 flex-shrink-0 transition-colors ${
                         isActive
-                          ? 'text-[#0071E3] dark:text-[#5AC8FA]'
-                          : 'text-[#86868B] group-hover:text-[#1D1D1F] dark:group-hover:text-white'
+                          ? 'text-[var(--fb-primary)]'
+                          : 'text-[var(--fb-text-muted)] group-hover:text-[var(--fb-text-primary)]'
                       }`}
                     />
 

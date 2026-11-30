@@ -24,49 +24,47 @@ export const ConsoleButton: React.FC<ConsoleButtonProps> = ({
   ...props
 }) => {
   const baseClasses =
-    "inline-flex items-center justify-center font-medium font-apple-text tracking-tight rounded-full select-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--fb-primary-border)] disabled:opacity-40 disabled:cursor-not-allowed disabled:pointer-events-none ease-out";
+    'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium font-apple-text select-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary-border)] disabled:opacity-45 disabled:cursor-not-allowed transition-[color,background-color,border-color,box-shadow] duration-150';
 
   const variantClasses = {
     primary:
-      "bg-gradient-to-b from-[var(--fb-primary)] to-[var(--fb-primary-hover)] hover:brightness-110 hover:shadow-[var(--fb-glow-primary)] text-white font-semibold shadow-[0_2px_12px_rgba(79,70,229,0.28)] border border-black/10 dark:border-white/15",
+      'bg-[var(--fb-primary)] text-white hover:bg-[var(--fb-primary-hover)] border border-transparent',
     secondary:
-      "bg-black/[0.04] dark:bg-white/[0.08] hover:bg-black/[0.08] dark:hover:bg-white/[0.12] text-[#1D1D1F] dark:text-[#F5F5F7] border border-black/[0.06] dark:border-white/[0.1] shadow-2xs backdrop-blur-md",
+      'bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] hover:bg-[var(--fb-bg-surface-hover)] border border-[var(--fb-border)]',
     blue:
-      "bg-[var(--fb-primary)] hover:brightness-110 hover:shadow-[var(--fb-glow-primary)] text-white font-medium shadow-[0_2px_12px_rgba(79,70,229,0.28)] border border-black/10 dark:border-white/15",
+      'bg-[var(--fb-primary)] text-white hover:bg-[var(--fb-primary-hover)] border border-transparent',
     ghost:
-      "bg-transparent hover:bg-black/[0.04] dark:hover:bg-white/[0.08] text-[#86868B] hover:text-[#1D1D1F] dark:text-[#86868B] dark:hover:text-[#F5F5F7] border border-transparent",
+      'bg-transparent text-[var(--fb-text-secondary)] hover:bg-[var(--fb-bg-surface-hover)] hover:text-[var(--fb-text-primary)] border border-transparent',
     danger:
-      "bg-rose-500/10 hover:bg-rose-500/20 text-[#FF3B30] dark:text-[#FF453A] border border-rose-500/20"
-  };
+      'bg-transparent text-[var(--fb-status-error)] hover:bg-[var(--fb-status-error-bg)] border border-transparent'
+  } as const;
 
   const sizeClasses = {
-    xs: "text-xs px-3 py-1 gap-1.5 h-7",
-    sm: "text-xs px-3.5 py-1.5 gap-1.5 h-8",
-    md: "text-sm px-4.5 py-2 gap-2 h-9",
-    lg: "text-sm sm:text-base px-6 py-2.5 gap-2.5 h-10 font-semibold"
-  };
+    xs: 'h-8 px-2.5 text-[11px]',
+    sm: 'h-9 px-3 text-xs',
+    md: 'h-10 px-4 text-sm',
+    lg: 'h-10 px-5 text-sm font-semibold'
+  } as const;
 
-  // Motion drives transform, so CSS only transitions color/opacity/filter.
   const motionProps = {
-    whileHover: disabled || loading ? undefined : { y: -1 },
-    whileTap: disabled || loading ? undefined : { scale: 0.96 },
-    transition: { type: 'spring' as const, stiffness: 500, damping: 32, mass: 0.6 },
+    whileTap: disabled || loading ? undefined : { scale: 0.98 },
+    transition: { type: 'spring' as const, stiffness: 520, damping: 34, mass: 0.5 }
   } satisfies MotionButtonProps;
 
   return (
     <motion.button
-      className={`${baseClasses} ${variantClasses[variant]} ${sizeClasses[size]} transition-[color,background-color,border-color,box-shadow,filter] duration-150 ${className}`}
+      className={`${baseClasses} ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       disabled={disabled || loading}
       {...motionProps}
       {...(props as MotionButtonProps)}
     >
       {loading ? (
-        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
       ) : icon ? (
-        <span className="flex-shrink-0">{icon}</span>
+        <span className="flex flex-shrink-0 items-center">{icon}</span>
       ) : null}
       {children}
-      {!loading && iconRight && <span className="flex-shrink-0">{iconRight}</span>}
+      {!loading && iconRight && <span className="flex flex-shrink-0 items-center">{iconRight}</span>}
     </motion.button>
   );
 };

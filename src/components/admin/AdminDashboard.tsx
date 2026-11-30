@@ -100,6 +100,8 @@ import {
   StatusChip,
   DataTable,
   PaginationLoadStrip,
+  ActionDropdown,
+  StudentAvatar,
   Column
 } from '../ui';
 import { InstituteMessenger } from '../chat/InstituteMessenger';
@@ -146,6 +148,20 @@ const MODULE_META: Record<string, { label: string; breadcrumb: string; subtitle:
   subscription: { label: 'VidyaOS SaaS Subscription', breadcrumb: 'Subscription', subtitle: 'Multi-tenant isolated coaching tier, active quotas, and resource limits' },
 };
 
+const BatchMetaRow: React.FC<{ icon: React.ReactNode; label: string; value: string }> = ({ icon, label, value }) => (
+  <div className="flex min-w-0 items-center gap-2 text-xs">
+    <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-[var(--fb-bg-app)] text-[var(--fb-text-secondary)]">
+      {icon}
+    </span>
+    <span className="min-w-0">
+      <span className="block text-[10px] uppercase tracking-wide text-[var(--fb-text-muted)]">{label}</span>
+      <span className="block truncate font-medium text-[var(--fb-text-primary)]" title={value}>
+        {value}
+      </span>
+    </span>
+  </div>
+);
+
 export const AdminDashboard: React.FC = () => {
   const {
     currentOrg,
@@ -190,6 +206,7 @@ export const AdminDashboard: React.FC = () => {
     updateOrganization,
     showToast,
     recordAudit,
+    auditLogs,
     markInquiryConverted,
     studentsHasMore,
     loadMoreStudents,
@@ -224,6 +241,7 @@ export const AdminDashboard: React.FC = () => {
   // Search & Filter states
   const [studentSearch, setStudentSearch] = useState<string>('');
   const [selectedBatchFilter, setSelectedBatchFilter] = useState<string>('all');
+  const [invoiceSearch, setInvoiceSearch] = useState<string>('');
 
   // Modals state
   const [editingPerson, setEditingPerson] = useState<User | null>(null);
@@ -638,11 +656,42 @@ export const AdminDashboard: React.FC = () => {
   const todayPresent = todayAttendance.filter(a => a.status === 'present' || a.status === 'late').length;
   const todayAttendancePct = todayAttendance.length > 0 ? Math.round((todayPresent / todayAttendance.length) * 100) : 0;
 
+  const attendanceTrend = useMemo(() => {
+    return Array.from({ length: 6 }, (_, index) => {
+      const date = new Date();
+      date.setDate(date.getDate() - (5 - index));
+      const key = getIndiaDateString(date);
+      const records = attendanceRecords.filter(record => record.date === key);
+      const marked = records.length;
+      const present = records.filter(record => record.status === 'present' || record.status === 'late').length;
+      return {
+        key,
+        day: new Intl.DateTimeFormat('en-IN', { weekday: 'short' }).format(date),
+        pct: marked > 0 ? Math.round((present / marked) * 100) : null,
+        marked
+      };
+    });
+  }, [attendanceRecords]);
+
+  const overallAttendancePct = useMemo(() => {
+    if (attendanceRecords.length === 0) return null;
+    const present = attendanceRecords.filter(record => record.status === 'present' || record.status === 'late').length;
+    return Math.round((present / attendanceRecords.length) * 100);
+  }, [attendanceRecords]);
+
   const todayBatch = batches[0];
   const pendingInvoices = invoices.filter(i => i.status !== 'paid');
   const topDueInvoice = pendingInvoices[0];
   const topDueStudent = topDueInvoice ? students.find(s => s.id === topDueInvoice.studentId) : null;
   const lastPaidInvoice = invoices.find(i => i.payments && i.payments.length > 0) || invoices[0];
+  const recentActivity = useMemo(
+    () =>
+      [...auditLogs]
+        .filter(log => !log.orgId || log.orgId === currentOrg.id)
+        .sort((a, b) => b.createdAtMs - a.createdAtMs)
+        .slice(0, 3),
+    [auditLogs, currentOrg.id]
+  );
 
   // Filtered Students
   const filteredStudents = students.filter(s => {
@@ -652,6 +701,20 @@ export const AdminDashboard: React.FC = () => {
     const matchesBatch = selectedBatchFilter === 'all' || s.batchIds.includes(selectedBatchFilter);
     return matchesSearch && matchesBatch;
   });
+
+  const filteredInvoices = useMemo(() => {
+    const query = invoiceSearch.trim().toLowerCase();
+    if (!query) return invoices;
+    return invoices.filter(invoice => {
+      const student = students.find(s => s.id === invoice.studentId);
+      return (
+        invoice.invoiceNo.toLowerCase().includes(query) ||
+        invoice.monthYear.toLowerCase().includes(query) ||
+        (student?.name.toLowerCase().includes(query) ?? false) ||
+        (student?.rollNo.toLowerCase().includes(query) ?? false)
+      );
+    });
+  }, [invoices, invoiceSearch, students]);
 
   const resetStudentForm = () => {
     setStName('');
@@ -1334,9 +1397,8 @@ export const AdminDashboard: React.FC = () => {
   );
 
   return (
-    <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
-      <div className="relative overflow-hidden rounded-[30px] border border-black/[0.06] dark:border-white/[0.08] bg-[radial-gradient(circle_at_top_left,_rgba(120,120,128,0.07),_transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.78),rgba(242,242,244,0.96))] dark:bg-[radial-gradient(circle_at_top_left,_rgba(174,174,178,0.06),_transparent_30%),linear-gradient(180deg,rgba(28,28,30,0.98),rgba(17,17,19,0.96))] p-3 sm:p-4">
-      {/* 1. Google Cloud / Firebase Standard Page Header */}
+    <div className="mx-auto max-w-[1680px] space-y-5 p-4 sm:p-6 lg:p-8">
+      {/* Page header */}
       <PageHeader
         breadcrumbs={
           isStaff
@@ -1393,7 +1455,6 @@ export const AdminDashboard: React.FC = () => {
         }
         actions={headerActions}
       />
-      </div>
 
       {/* Access Restriction Screen for Front Desk Staff */}
       {isStaff && STAFF_RESTRICTED_MODULES.includes(currentModule) && (
@@ -1446,209 +1507,180 @@ export const AdminDashboard: React.FC = () => {
       {/* 2. OVERVIEW MODULE */}
       {currentModule === 'overview' && (
         <div className="space-y-6">
-          {/* Operational Hub: Aaj Ka Kaam (Apple HIG Glass / Tactile Operational Banner) */}
-          <div className="relative overflow-hidden rounded-[26px] border border-[#0071E3]/20 dark:border-[#2997FF]/20 bg-[linear-gradient(135deg,rgba(225,239,255,0.72),rgba(255,255,255,0.96),rgba(242,247,255,0.82))] dark:bg-[linear-gradient(135deg,rgba(24,34,48,0.98),rgba(24,24,24,0.9),rgba(20,20,20,0.92))] border-l-4 border-l-[#0071E3] dark:border-l-[#2997FF] p-4 sm:p-5 shadow-[0_12px_30px_rgba(0,0,0,0.04)] dark:shadow-[0_12px_30px_rgba(0,0,0,0.35)] space-y-4">
-            <div className="absolute inset-y-0 right-0 w-32 bg-[radial-gradient(circle_at_center,_rgba(120,120,128,0.08),_transparent_65%)]"></div>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 relative z-10">
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 rounded-xl bg-[#0071E3]/10 text-[#0071E3] dark:bg-[#2997FF]/15 dark:text-[#2997FF] flex items-center justify-center flex-shrink-0">
-                  <Zap className="w-4 h-4 fill-current stroke-[2.5]" />
-                </div>
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <h3 className="font-apple-display font-bold text-sm sm:text-base text-slate-900 dark:text-white">
-                      Daily Action Center · Aaj Ka Kaam
-                    </h3>
-                    <StatusChip label="PRIORITY" variant="info" size="xs" />
+          {/* Focus strip: the two decisions an owner needs to make today */}
+          <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <div className="app-surface-muted flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--fb-status-success-bg)] text-[var(--fb-status-success)]">
+                  <Clock className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-[var(--fb-text-primary)]">Attendance action</h3>
+                    <StatusChip
+                      label={todayBatch ? 'Batch ready' : 'Setup needed'}
+                      variant={todayBatch ? 'success' : 'warning'}
+                      dot={false}
+                    />
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-neutral-400">
-                    Immediate attendance and pending fee recoveries for {currentOrg.name}
+                  <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">
+                    {todayBatch
+                      ? `${todayBatch.name} · ${todayBatch.timeSlot} · ${todayBatch.studentIds.length} students`
+                      : 'Create a batch to start tracking daily attendance.'}
                   </p>
                 </div>
               </div>
-
-              <div className="flex items-center space-x-2 text-xs font-mono text-slate-500 dark:text-neutral-400 self-start sm:self-auto bg-black/[0.03] dark:bg-white/[0.04] px-2.5 py-1 rounded-xl border border-black/[0.06] dark:border-white/[0.08]">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>UPI: <strong className="text-slate-900 dark:text-white">{currentOrg.upiId}</strong></span>
-              </div>
-            </div>
-
-            {/* Sub-actions Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
-              {/* Batch Attendance Action */}
-              <div className="bg-black/[0.02] dark:bg-[#2C2C2E]/60 p-4 rounded-xl border border-black/[0.08] dark:border-white/[0.08] flex flex-col justify-between space-y-3">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                      Batch Attendance Roster
-                    </span>
-                    <h4 className="font-bold font-apple-display text-sm text-slate-900 dark:text-white mt-0.5">
-                      {todayBatch ? todayBatch.name : 'No batches created yet'}
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-neutral-400">
-                      {todayBatch
-                        ? `${todayBatch.timeSlot} · ${todayBatch.studentIds.length} students enrolled`
-                        : 'Set up batches to schedule rosters and track attendance.'}
-                    </p>
-                  </div>
-                  <Clock className="w-4 h-4 text-slate-400 dark:text-neutral-500" />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
-                  {todayBatch ? (
-                    <>
-                      <ConsoleButton
-                        variant="blue"
-                        size="sm"
-                        icon={<CheckCircle className="w-3.5 h-3.5" />}
-                        onClick={() => markBatchAllPresent(todayBatch.id, attDate)}
-                      >
-                        1-Tap Mark All Present
-                      </ConsoleButton>
-
-                      {todayBatch.studentIds.length > 0 && (
-                        <ConsoleButton
-                          variant="secondary"
-                          size="sm"
-                          icon={<MessageSquare className="w-3.5 h-3.5 text-emerald-600" />}
-                          onClick={() => handleSendAbsentWhatsApp(todayBatch, todayBatch.studentIds[0])}
-                        >
-                          Absent WhatsApp Alert
-                        </ConsoleButton>
-                      )}
-                    </>
-                  ) : (
+              <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
+                {todayBatch ? (
+                  <>
                     <ConsoleButton
                       variant="primary"
                       size="sm"
-                      icon={<Plus className="w-3.5 h-3.5" />}
-                      onClick={() => setShowAddBatchModal(true)}
+                      icon={<CheckCircle className="h-3.5 w-3.5" />}
+                      onClick={() => markBatchAllPresent(todayBatch.id, attDate)}
                     >
-                      + Create First Batch
+                      Mark all present
                     </ConsoleButton>
-                  )}
-                </div>
-              </div>
-
-              {/* Overdue Fee Collection Action */}
-              <div className="bg-black/[0.02] dark:bg-[#2C2C2E]/60 p-4 rounded-xl border border-black/[0.08] dark:border-white/[0.08] flex flex-col justify-between space-y-3">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#0071E3] dark:text-[#2997FF]">
-                      Monthly Fee Recovery
-                    </span>
-                    <h4 className="font-bold font-apple-display text-sm text-slate-900 dark:text-white mt-0.5 tabular-nums">
-                      {topDueStudent && topDueInvoice
-                        ? `${topDueStudent.name} (Due: ₹${(((topDueInvoice.netAmount ?? 0) - (topDueInvoice.paidAmount ?? 0))).toLocaleString('en-IN')})`
-                        : students.length === 0
-                        ? 'No students enrolled yet'
-                        : pendingInvoices.length === 0
-                        ? 'All Monthly Dues Cleared'
-                        : 'No pending fee recoveries'}
-                    </h4>
-                    <p className="text-xs text-slate-500 dark:text-neutral-400">
-                      {students.length === 0
-                        ? 'Enroll students to issue digital UPI fee invoices.'
-                        : `${pendingInvoices.length} parents with unpaid fee balances`}
-                    </p>
-                  </div>
-                  <CreditCard className="w-4 h-4 text-[#0071E3] dark:text-[#2997FF]" />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-black/[0.06] dark:border-white/[0.08]">
-                  {topDueInvoice ? (
-                    <>
-                      <ConsoleButton
-                        variant="primary"
-                        size="sm"
-                        icon={<MessageSquare className="w-3.5 h-3.5" />}
-                        onClick={() => handleSendWhatsAppFeeReminder(topDueInvoice)}
-                      >
-                        WhatsApp UPI Link
-                      </ConsoleButton>
-
+                    {todayBatch.studentIds.length > 0 && (
                       <ConsoleButton
                         variant="secondary"
                         size="sm"
-                        icon={<QrCode className="w-3.5 h-3.5 text-emerald-600" />}
-                        onClick={() => setActiveUpiModalInvoice(topDueInvoice)}
+                        icon={<MessageSquare className="h-3.5 w-3.5" />}
+                        onClick={() => handleSendAbsentWhatsApp(todayBatch, todayBatch.studentIds[0])}
                       >
-                        Desk QR
+                        Absent alert
                       </ConsoleButton>
+                    )}
+                  </>
+                ) : (
+                  <ConsoleButton
+                    variant="primary"
+                    size="sm"
+                    icon={<Plus className="h-3.5 w-3.5" />}
+                    onClick={() => setShowAddBatchModal(true)}
+                  >
+                    Create first batch
+                  </ConsoleButton>
+                )}
+              </div>
+            </div>
 
-                      {lastPaidInvoice && (
-                        <ConsoleButton
-                          variant="ghost"
-                          size="sm"
-                          icon={<Printer className="w-3.5 h-3.5" />}
-                          onClick={() => setActiveReceiptInvoice(lastPaidInvoice)}
-                        >
-                          Print Receipt
-                        </ConsoleButton>
-                      )}
-                    </>
-                  ) : students.length === 0 ? (
+            <div className="app-surface-muted flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--fb-primary-subtle)] text-[var(--fb-primary)]">
+                  <CreditCard className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-[var(--fb-text-primary)]">Fee recovery</h3>
+                    <StatusChip
+                      label={`${pendingInvoices.length} pending`}
+                      variant={pendingInvoices.length ? 'warning' : 'success'}
+                      dot={false}
+                    />
+                  </div>
+                  <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">
+                    {topDueStudent && topDueInvoice
+                      ? `${topDueStudent.name} · ₹${(((topDueInvoice.netAmount ?? 0) - (topDueInvoice.paidAmount ?? 0))).toLocaleString('en-IN')} due`
+                      : students.length === 0
+                        ? 'Enroll students to issue fee invoices.'
+                        : 'All monthly dues are cleared.'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
+                {topDueInvoice ? (
+                  <>
                     <ConsoleButton
                       variant="primary"
                       size="sm"
-                      icon={<Plus className="w-3.5 h-3.5" />}
-                      onClick={() => setShowAddStudentModal(true)}
+                      icon={<MessageSquare className="h-3.5 w-3.5" />}
+                      onClick={() => handleSendWhatsAppFeeReminder(topDueInvoice)}
                     >
-                      + Enroll First Student
+                      Send reminder
                     </ConsoleButton>
-                  ) : (
                     <ConsoleButton
                       variant="secondary"
                       size="sm"
-                      icon={<CreditCard className="w-3.5 h-3.5" />}
-                      onClick={() => setShowCollectFeeModal(true)}
+                      icon={<QrCode className="h-3.5 w-3.5" />}
+                      onClick={() => setActiveUpiModalInvoice(topDueInvoice)}
                     >
-                      Record Fee
+                      Desk QR
                     </ConsoleButton>
-                  )}
-                </div>
+                    {lastPaidInvoice && (
+                      <ConsoleButton
+                        variant="ghost"
+                        size="sm"
+                        icon={<Printer className="h-3.5 w-3.5" />}
+                        onClick={() => setActiveReceiptInvoice(lastPaidInvoice)}
+                        title="Print last receipt"
+                        aria-label="Print last receipt"
+                      />
+                    )}
+                  </>
+                ) : students.length === 0 ? (
+                  <ConsoleButton
+                    variant="primary"
+                    size="sm"
+                    icon={<Plus className="h-3.5 w-3.5" />}
+                    onClick={() => setShowAddStudentModal(true)}
+                  >
+                    Enroll first student
+                  </ConsoleButton>
+                ) : (
+                  <ConsoleButton
+                    variant="secondary"
+                    size="sm"
+                    icon={<CreditCard className="h-3.5 w-3.5" />}
+                    onClick={() => setShowCollectFeeModal(true)}
+                  >
+                    Record fee
+                  </ConsoleButton>
+                )}
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* 3 Summary Metrics: Built with MetricCard Primitive */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {/* Compact KPI row — the four numbers an owner checks first */}
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <MetricCard
-              label="Enrolled Students"
+              label="Enrolled students"
               value={(totalStudents ?? 0).toLocaleString('en-IN')}
-              subtext={`Across ${activeBatchesCount} active coaching batches`}
-              accentColor="#1A73E8"
-              icon={<Users className="w-4 h-4" />}
-              actionText="Manage student directory"
+              subtext="Active student records"
+              accentColor="#4F46E5"
+              icon={<Users className="h-4 w-4" />}
               onClick={() => setCurrentModule('students')}
             />
-
             <MetricCard
-              label="Today's Attendance"
+              label="Today's attendance"
               value={todayAttendance.length > 0 ? `${todayAttendancePct}%` : '0%'}
-              subtext={todayAttendance.length > 0 ? `${todayPresent} present out of scheduled students` : 'No attendance recorded today'}
-              trend={todayAttendance.length > 0 ? { value: '↑ 3.2% this month', isPositive: true } : undefined}
+              subtext={todayAttendance.length > 0 ? `${todayPresent} present today` : 'No attendance recorded'}
               accentColor="#188038"
-              icon={<CalendarCheck className="w-4 h-4" />}
-              actionText={batches.length > 0 ? "Open attendance register" : "Create batch first"}
+              icon={<CalendarCheck className="h-4 w-4" />}
               onClick={() => setCurrentModule('attendance')}
             />
-
             <MetricCard
-              label="Pending Fee Dues"
+              label="Pending fee dues"
               value={`₹${(totalPendingFees ?? 0).toLocaleString('en-IN')}`}
-              subtext={`${pendingInvoices.length} pending collections`}
-              accentColor="#FFA000"
-              icon={<CreditCard className="w-4 h-4" />}
-              actionText="Review & collect invoices"
+              subtext={`${pendingInvoices.length} open collections`}
+              accentColor="#B7791F"
+              icon={<CreditCard className="h-4 w-4" />}
               onClick={() => setCurrentModule('fees')}
+            />
+            <MetricCard
+              label="Active batches"
+              value={activeBatchesCount.toLocaleString('en-IN')}
+              subtext={`${batches.length} configured in total`}
+              accentColor="#4F46E5"
+              icon={<BookOpen className="h-4 w-4" />}
+              onClick={() => setCurrentModule('batches')}
             />
           </div>
 
           {/* Two-Column Information Dense Layout */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* Left 7 Cols: Today's Schedule & Attendance Consistency */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className="space-y-5 lg:col-span-7">
               {/* Today's Schedule */}
               <ConsoleCard
                 title="Today's Schedule"
@@ -1719,8 +1751,8 @@ export const AdminDashboard: React.FC = () => {
                 subtitle="Weekly center attendance performance"
                 icon={<Calendar className="w-4 h-4" />}
                 action={
-                  attendanceRecords.length > 0 ? (
-                    <StatusChip label="↑ 3.2% this month" variant="success" size="xs" />
+                  overallAttendancePct !== null ? (
+                    <StatusChip label={`${overallAttendancePct}% overall`} variant="success" size="xs" />
                   ) : (
                     <StatusChip label="NO RECORDS" variant="neutral" size="xs" />
                   )
@@ -1733,22 +1765,16 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 ) : (
                   <div className="grid grid-cols-6 gap-2 pt-2">
-                    {[
-                      { day: 'Mon', pct: 94 },
-                      { day: 'Tue', pct: 91 },
-                      { day: 'Wed', pct: 89 },
-                      { day: 'Thu', pct: 95 },
-                      { day: 'Fri', pct: 92 },
-                      { day: 'Sat', pct: 88 }
-                    ].map(item => (
-                      <div key={item.day} className="flex flex-col items-center space-y-2">
-                        <span className="text-[11px] font-mono font-semibold text-[#5F6368] dark:text-[#9AA0A6]">
-                          {item.pct}%
+                    {attendanceTrend.map(item => (
+                      <div key={item.key} className="flex flex-col items-center space-y-2">
+                        <span className="text-[11px] font-mono font-semibold text-[#5F6368] dark:text-[#9AA0A6] tabular-nums">
+                          {item.pct === null ? '—' : `${item.pct}%`}
                         </span>
-                        <div className="w-full h-24 bg-[#F1F3F4] dark:bg-[#282A2C] rounded-lg flex items-end p-1 border border-[#DADCE0] dark:border-[#3C4043]">
+                        <div className="flex h-24 w-full items-end rounded-lg border border-[#DADCE0] bg-[#F1F3F4] p-1 dark:border-[#3C4043] dark:bg-[#282A2C]">
                           <div
-                            className="w-full bg-[#188038] dark:bg-[#81C995] rounded-md transition-all duration-300"
-                            style={{ height: `${item.pct}%` }}
+                            className="w-full rounded-md bg-[#188038] transition-all duration-300 dark:bg-[#81C995]"
+                            style={{ height: `${item.pct ?? 0}%`, opacity: item.pct === null ? 0.25 : 1 }}
+                            title={item.pct === null ? 'No attendance marked' : `${item.pct}% present · ${item.marked} record(s)`}
                           />
                         </div>
                         <span className="text-[11px] font-medium text-[#202124] dark:text-[#E8EAED]">
@@ -1759,10 +1785,58 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 )}
               </ConsoleCard>
+
+              <ConsoleCard
+                title="Recent activity"
+                subtitle="Latest recorded changes in this workspace"
+                icon={<BarChart3 className="h-4 w-4" />}
+                action={
+                  !isStaff ? (
+                    <button
+                      type="button"
+                      onClick={() => setCurrentModule('audit')}
+                      className="text-xs font-medium text-[var(--fb-primary)] hover:underline"
+                    >
+                      View log
+                    </button>
+                  ) : undefined
+                }
+              >
+                {recentActivity.length === 0 ? (
+                  <p className="py-3 text-xs text-[var(--fb-text-secondary)]">
+                    Admissions, fee receipts and attendance changes will appear here.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--fb-border-subtle)]">
+                    {recentActivity.map(log => (
+                      <div key={log.id} className="flex items-start justify-between gap-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-[var(--fb-text-primary)]" title={log.summary}>
+                            {log.summary}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[var(--fb-text-secondary)]">
+                            {log.actorName} · {log.targetType}
+                          </p>
+                        </div>
+                        <span className="flex-shrink-0 text-[11px] text-[var(--fb-text-muted)] tabular-nums">
+                          {log.createdAt
+                            ? new Date(log.createdAt).toLocaleString('en-IN', {
+                                day: '2-digit',
+                                month: 'short',
+                                hour: '2-digit',
+                                minute: '2-digit'
+                              })
+                            : '—'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ConsoleCard>
             </div>
 
             {/* Right 5 Cols: Pending Fees Recovery & Announcements */}
-            <div className="lg:col-span-5 space-y-6">
+            <div className="space-y-5 lg:col-span-5">
               {/* Pending Invoices */}
               <ConsoleCard
                 title="Pending Fees"
@@ -1885,23 +1959,16 @@ export const AdminDashboard: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="divide-y divide-[var(--fb-border-subtle)]">
                     {announcements.slice(0, 2).map(ann => (
-                      <div
-                        key={ann.id}
-                        className="p-3 rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-[#F8F9FA] dark:bg-[#282A2C] space-y-1 text-xs"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold text-[#202124] dark:text-[#E8EAED]">
-                            {ann.title}
-                          </span>
-                          <span className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6]">
+                      <div key={ann.id} className="py-2 text-xs">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="truncate font-medium text-[var(--fb-text-primary)]">{ann.title}</span>
+                          <span className="flex-shrink-0 text-[10px] text-[var(--fb-text-muted)]">
                             {ann.createdAt.split('T')[0]}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] line-clamp-2">
-                          {ann.content}
-                        </p>
+                        <p className="mt-1 line-clamp-2 text-[11px] text-[var(--fb-text-secondary)]">{ann.content}</p>
                       </div>
                     ))}
                   </div>
@@ -1918,23 +1985,22 @@ export const AdminDashboard: React.FC = () => {
           columns={[
             {
               key: 'student',
-              header: 'Student & Roll No',
+              header: 'Student & roll no',
               sortable: true,
+              width: '300px',
               render: (s) => (
-                <div className="flex items-center space-x-2.5">
-                  <img
-                    src={s.avatar}
-                    alt={s.name}
-                    className="w-8 h-8 rounded-full object-cover border border-[#DADCE0] dark:border-[#3C4043]"
-                  />
-                  <div>
-                    <div className="font-bold text-[#202124] dark:text-[#E8EAED] text-sm">{s.name}</div>
-                    <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] flex items-center gap-1.5 flex-wrap">
-                      <span>Roll: {s.rollNo}</span>
-                      <span>·</span>
-                      <span className="font-mono">{s.enrollmentNo}</span>
-                      <span className="font-mono text-[9px] text-[#1A73E8] dark:text-[#8AB4F8] bg-[#E8F0FE] dark:bg-[#1E3A5F] px-1 py-0.5 rounded border border-[#1A73E8]/20 dark:border-[#8AB4F8]/20">
-                        UID: {s.userId || s.id}
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <StudentAvatar src={s.avatar} name={s.name} size="md" />
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium text-[var(--fb-text-primary)]">{s.name}</div>
+                    <div className="flex min-w-0 items-center gap-1.5 truncate text-[11px] text-[var(--fb-text-secondary)]">
+                      <span className="flex-shrink-0">Roll {s.rollNo}</span>
+                      <span className="text-[var(--fb-text-muted)]">·</span>
+                      <span
+                        className="truncate font-mono"
+                        title={`UID: ${s.userId || s.id} · ${s.enrollmentNo}`}
+                      >
+                        {s.enrollmentNo}
                       </span>
                     </div>
                   </div>
@@ -1943,58 +2009,82 @@ export const AdminDashboard: React.FC = () => {
             },
             {
               key: 'classGrade',
-              header: 'Class & Board',
+              header: 'Class & board',
               sortable: true,
+              width: '150px',
               render: (s) => (
-                <div>
-                  <div className="font-semibold text-[#202124] dark:text-[#E8EAED]">{s.classGrade}</div>
-                  <div className="text-[10px] text-[#1A73E8] dark:text-[#8AB4F8] font-medium">{s.board} · {s.schoolName}</div>
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-[var(--fb-text-primary)]">{s.classGrade}</div>
+                  <div className="truncate text-[11px] text-[var(--fb-text-secondary)]" title={s.board}>
+                    {s.board} · {s.schoolName}
+                  </div>
                 </div>
               )
             },
             {
               key: 'guardian',
-              header: 'Parent / Contact',
+              header: 'Parent / contact',
+              width: '170px',
               render: (s) => (
-                <div>
-                  <div className="font-medium text-[#202124] dark:text-[#E8EAED]">{s.guardian.fatherName}</div>
-                  <div className="text-[10px] font-mono text-[#5F6368] dark:text-[#9AA0A6]">{s.guardian.fatherPhone}</div>
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-[var(--fb-text-primary)]">{s.guardian.fatherName}</div>
+                  <div className="truncate font-mono text-[11px] text-[var(--fb-text-secondary)]">
+                    {s.guardian.fatherPhone}
+                  </div>
                 </div>
               )
             },
             {
               key: 'batchIds',
               header: 'Batches',
-              render: (s) => (
-                <div className="flex flex-wrap gap-1">
-                  {s.batchIds.map(bid => {
-                    const b = batches.find(x => x.id === bid);
-                    return (
-                      <span
-                        key={bid}
-                        className="text-[10px] bg-[#E8F0FE] dark:bg-[#1E3A5F] text-[#1A73E8] dark:text-[#8AB4F8] px-2 py-0.5 rounded font-medium"
-                      >
-                        {b?.name.split('-')[0] || 'Batch'}
+              width: '150px',
+              render: (s) => {
+                const visibleBatches = s.batchIds.slice(0, 2);
+                return (
+                  <div className="flex flex-wrap gap-1">
+                    {visibleBatches.map(bid => {
+                      const b = batches.find(x => x.id === bid);
+                      return (
+                        <span
+                          key={bid}
+                          className="rounded bg-[var(--fb-primary-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--fb-primary)]"
+                        >
+                          {b?.name.split('-')[0] || 'Batch'}
+                        </span>
+                      );
+                    })}
+                    {s.batchIds.length > 2 && (
+                      <span className="text-[10px] text-[var(--fb-text-secondary)]">
+                        +{s.batchIds.length - 2}
                       </span>
-                    );
-                  })}
-                </div>
-              )
+                    )}
+                  </div>
+                );
+              }
             },
             {
               key: 'attendanceRate',
               header: 'Attendance',
               sortable: true,
+              align: 'center',
+              width: '100px',
               render: (s) => {
                 const sAtt = attendanceRecords.filter(a => a.studentId === s.id);
-                const pCount = sAtt.filter(a => a.status === 'present').length;
-                const rate = sAtt.length > 0 ? Math.round((pCount / sAtt.length) * 100) : 90;
+                const pCount = sAtt.filter(a => a.status === 'present' || a.status === 'late').length;
+                const rate = sAtt.length > 0 ? Math.round((pCount / sAtt.length) * 100) : null;
                 return (
-                  <StatusChip
-                    label={`${rate}%`}
-                    variant={rate >= 80 ? 'success' : 'warning'}
-                    size="xs"
-                  />
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      rate === null
+                        ? 'text-[var(--fb-text-muted)]'
+                        : rate >= 80
+                          ? 'text-[var(--fb-status-success)]'
+                          : 'text-[var(--fb-status-warning)]'
+                    }`}
+                    title={rate === null ? 'No attendance recorded' : `${pCount} of ${sAtt.length} classes marked present`}
+                  >
+                    {rate === null ? '—' : `${rate}%`}
+                  </span>
                 );
               }
             },
@@ -2002,87 +2092,74 @@ export const AdminDashboard: React.FC = () => {
               key: 'actions',
               header: '',
               align: 'right',
-              render: (s) => (
-                <div className="flex items-center justify-end space-x-1.5">
-                  <ConsoleButton
-                    variant="danger"
-                    size="xs"
-                    icon={<Trash2 className="w-3 h-3 text-[#D93025]" />}
-                    onClick={() => setStudentToVacate(s)}
-                    title="Vacate Student"
+              width: '64px',
+              render: (s) => {
+                const studentUser: User = {
+                  id: s.id,
+                  name: s.name,
+                  email: s.email || '',
+                  phone: s.phone,
+                  avatar: s.avatar,
+                  role: 'STUDENT',
+                  orgId: currentOrg.id,
+                  schoolName: s.schoolName,
+                  classGrade: s.classGrade,
+                  rollNo: s.rollNo,
+                  address: s.address,
+                  emergencyContact: s.guardian.fatherPhone || s.phone,
+                  bloodGroup: s.bloodGroup,
+                  dateOfBirth: s.dateOfBirth
+                };
+                return (
+                  <ActionDropdown
+                    label={`Actions for ${s.name}`}
+                    items={[
+                      {
+                        label: 'Edit profile',
+                        icon: <Edit2 className="h-3.5 w-3.5" />,
+                        onClick: () => setEditingPerson(studentUser)
+                      },
+                      {
+                        label: 'Manage student',
+                        icon: <UserCog className="h-3.5 w-3.5" />,
+                        onClick: () => setEnrollingStudentId(s.id)
+                      },
+                      {
+                        label: 'WhatsApp parent',
+                        icon: <Share2 className="h-3.5 w-3.5" />,
+                        onClick: () => {
+                          const fatherPhone = s.guardian.fatherPhone || s.phone;
+                          setActiveWhatsappModal({
+                            title: `WhatsApp Message to ${s.name}'s Parent`,
+                            phone: fatherPhone,
+                            message: `Namaste Shri ${s.guardian.fatherName}, this is from ${currentOrg.name} regarding ${s.name}'s academic progress.`
+                          });
+                        }
+                      },
+                      {
+                        label: 'Generate ID card',
+                        icon: <IdCard className="h-3.5 w-3.5" />,
+                        onClick: () => setIdCardStudent(s)
+                      },
+                      {
+                        label: 'Transfer certificate',
+                        icon: <FileText className="h-3.5 w-3.5" />,
+                        onClick: () => setTcStudent(s)
+                      },
+                      {
+                        label: 'Delete student',
+                        icon: <Trash2 className="h-3.5 w-3.5" />,
+                        danger: true,
+                        separatorBefore: true,
+                        onClick: () => setStudentToVacate(s)
+                      }
+                    ]}
                   />
-                  <ConsoleButton
-                    variant="secondary"
-                    size="xs"
-                    icon={<UserCheck className="w-3 h-3 text-[#1A73E8]" />}
-                    onClick={() => {
-                      const studentUser: User = {
-                        id: s.id,
-                        name: s.name,
-                        email: s.email || '',
-                        phone: s.phone,
-                        avatar: s.avatar,
-                        role: 'STUDENT',
-                        orgId: currentOrg.id,
-                        schoolName: s.schoolName,
-                        classGrade: s.classGrade,
-                        rollNo: s.rollNo,
-                        address: s.address,
-                        emergencyContact: s.guardian.fatherPhone || s.phone,
-                        bloodGroup: s.bloodGroup,
-                        dateOfBirth: s.dateOfBirth
-                      };
-                      setEditingPerson(studentUser);
-                    }}
-                  >
-                    Edit Profile
-                  </ConsoleButton>
-                  <ConsoleButton
-                    variant="secondary"
-                    size="xs"
-                    icon={<UserCog className="w-3 h-3 text-[#EA580C]" />}
-                    onClick={() => setEnrollingStudentId(s.id)}
-                    title="Manage batch enrollment"
-                  >
-                    Manage
-                  </ConsoleButton>
-                  <ConsoleButton
-                    variant="secondary"
-                    size="xs"
-                    icon={<Share2 className="w-3 h-3 text-[#188038]" />}
-                    onClick={() => {
-                      const fatherPhone = s.guardian.fatherPhone || s.phone;
-                      setActiveWhatsappModal({
-                        title: `WhatsApp Message to ${s.name}'s Parent`,
-                        phone: fatherPhone,
-                        message: `Namaste Shri ${s.guardian.fatherName}, this is from ${currentOrg.name} regarding ${s.name}'s academic progress.`
-                      });
-                    }}
-                  >
-                    WhatsApp
-                  </ConsoleButton>
-                  <ConsoleButton
-                    variant="secondary"
-                    size="xs"
-                    icon={<IdCard className="w-3 h-3 text-[#1A73E8]" />}
-                    onClick={() => setIdCardStudent(s)}
-                    title="Print student ID card"
-                  >
-                    ID Card
-                  </ConsoleButton>
-                  <ConsoleButton
-                    variant="secondary"
-                    size="xs"
-                    icon={<FileText className="w-3 h-3 text-[#EA580C]" />}
-                    onClick={() => setTcStudent(s)}
-                    title="Issue Transfer Certificate"
-                  >
-                    TC
-                  </ConsoleButton>
-                </div>
-              )
+                );
+              }
             }
           ]}
+          minWidth={1000}
           data={filteredStudents}
           footerExtra={
             studentsHasMore ? (
@@ -2102,9 +2179,10 @@ export const AdminDashboard: React.FC = () => {
             <select
               value={selectedBatchFilter}
               onChange={e => setSelectedBatchFilter(e.target.value)}
-              className="text-xs px-2.5 py-1.5 border border-[#DADCE0] dark:border-[#3C4043] rounded-lg bg-[#F1F3F4] dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] font-medium focus:outline-none"
+              aria-label="Filter students by batch"
+              className="h-10 rounded-lg border border-[var(--fb-border-strong)] bg-[var(--fb-bg-surface)] px-2.5 text-xs font-medium text-[var(--fb-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary-border)]"
             >
-              <option value="all">All Batches</option>
+              <option value="all">All batches</option>
               {batches.map(b => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}
@@ -2115,18 +2193,18 @@ export const AdminDashboard: React.FC = () => {
               <ConsoleButton
                 variant="secondary"
                 size="sm"
-                icon={<Upload className="w-3.5 h-3.5 text-[#188038]" />}
+                icon={<Upload className="h-3.5 w-3.5" />}
                 onClick={() => setShowBulkImportModal(true)}
               >
-                Bulk CSV / Excel Import
+                Bulk import
               </ConsoleButton>
               <ConsoleButton
                 variant="primary"
                 size="sm"
-                icon={<Plus className="w-3.5 h-3.5" />}
+                icon={<Plus className="h-3.5 w-3.5" />}
                 onClick={() => setShowAddStudentModal(true)}
               >
-                Admit New Student
+                Add student
               </ConsoleButton>
             </div>
           }
@@ -2136,89 +2214,97 @@ export const AdminDashboard: React.FC = () => {
       {/* 4. BATCHES MANAGEMENT */}
       {currentModule === 'batches' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-base font-bold font-google-sans text-[#202124] dark:text-[#E8EAED]">
-                Coaching Batches & Classrooms
+              <h2 className="text-base font-semibold text-[var(--fb-text-primary)]">
+                Coaching batches & classrooms
               </h2>
-              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
-                Configure schedules, faculties, capacity constraints and monthly fees
+              <p className="mt-0.5 text-xs text-[var(--fb-text-secondary)]">
+                Schedules, faculty, capacity and monthly fees at a glance
               </p>
             </div>
             <ConsoleButton
               variant="primary"
               size="sm"
-              icon={<Plus className="w-3.5 h-3.5" />}
+              icon={<Plus className="h-3.5 w-3.5" />}
               onClick={() => setShowAddBatchModal(true)}
             >
-              Create New Batch
+              Create batch
             </ConsoleButton>
           </div>
 
           {batches.length === 0 ? (
-            <div className="py-16 text-center space-y-3 bg-white dark:bg-[#1E1F20] rounded-xl border border-[#DADCE0] dark:border-[#3C4043]">
-              <Calendar className="w-10 h-10 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
-              <h3 className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
-                No coaching batches created yet
+            <div className="app-surface-muted py-12 text-center">
+              <Calendar className="mx-auto h-8 w-8 text-[var(--fb-text-muted)]" />
+              <h3 className="mt-3 text-sm font-semibold text-[var(--fb-text-primary)]">
+                No batches created yet
               </h3>
-              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] max-w-sm mx-auto">
-                Set up your first class batch with schedule timings, faculty assignment, and monthly course fee.
+              <p className="mx-auto mt-1 max-w-sm text-xs text-[var(--fb-text-secondary)]">
+                Add a batch to configure its schedule, faculty assignment, classroom and monthly fee.
               </p>
-              <div className="pt-2">
+              <div className="pt-4">
                 <ConsoleButton
                   variant="primary"
                   size="sm"
-                  icon={<Plus className="w-3.5 h-3.5" />}
+                  icon={<Plus className="h-3.5 w-3.5" />}
                   onClick={() => setShowAddBatchModal(true)}
                 >
-                  Create First Batch
+                  Create first batch
                 </ConsoleButton>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {batches.map(batch => {
                 const faculty = teachers.find(t => t.id === batch.teacherId);
-                const capacityPct = Math.round(((batch.studentIds?.length || 0) / (batch.capacity || 1)) * 100);
+                const enrolled = batch.studentIds?.length || 0;
+                const capacity = batch.capacity || 0;
+                const capacityPct = capacity > 0 ? Math.min(100, Math.round((enrolled / capacity) * 100)) : 0;
+                const seatsLeft = Math.max(0, capacity - enrolled);
+                const schedule = `${(batch.scheduleDays || []).join(', ') || '—'} · ${batch.timeSlot || 'TBD'}`;
 
                 return (
-                  <ConsoleCard
-                    key={batch.id}
-                    title={batch.name}
-                    subtitle={batch.subject}
-                    action={
-                      <span className="text-xs font-mono font-bold text-[#202124] dark:text-white">
-                        ₹{(batch.feeAmountMonthly ?? 0).toLocaleString('en-IN')}/mo
-                      </span>
-                    }
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center space-x-2">
-                        <StatusChip label={batch.classGrade} variant="neutral" size="xs" />
-                        <span className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
-                          {batch.classroom}
-                        </span>
+                  <article key={batch.id} className="app-surface flex h-full flex-col p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="truncate text-sm font-semibold text-[var(--fb-text-primary)]" title={batch.name}>
+                          {batch.name}
+                        </h3>
+                        <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">{batch.subject}</p>
                       </div>
-
-                      <div className="text-xs space-y-1 text-[#5F6368] dark:text-[#9AA0A6] border-t border-[#DADCE0]/60 dark:border-[#3C4043] pt-2">
-                        <div>Faculty: <strong className="text-[#202124] dark:text-white">{faculty?.name || 'Assigned Faculty'}</strong></div>
-                        <div>Schedule: <strong className="text-[#202124] dark:text-white">{(batch.scheduleDays || []).join(', ')} · {batch.timeSlot || 'TBD'}</strong></div>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between text-xs font-medium text-[#5F6368] dark:text-[#9AA0A6] mb-1">
-                          <span>Seat Capacity</span>
-                          <span className="font-mono">{batch.studentIds?.length || 0} / {batch.capacity || 0}</span>
+                      <div className="flex-shrink-0 text-right">
+                        <div className="text-sm font-semibold tabular-nums text-[var(--fb-text-primary)]">
+                          ₹{(batch.feeAmountMonthly ?? 0).toLocaleString('en-IN')}
                         </div>
-                        <div className="w-full h-1.5 bg-[#F1F3F4] dark:bg-[#282A2C] rounded-full overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${capacityPct > 80 ? 'bg-[#FFA000]' : 'bg-[#1A73E8]'}`}
-                            style={{ width: `${capacityPct}%` }}
-                          />
-                        </div>
+                        <div className="text-[10px] text-[var(--fb-text-muted)]">per month</div>
                       </div>
                     </div>
-                  </ConsoleCard>
+
+                    <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--fb-border-subtle)] pt-3">
+                      <BatchMetaRow icon={<BookOpen className="h-3.5 w-3.5" />} label="Class" value={batch.classGrade || '—'} />
+                      <BatchMetaRow icon={<Building2 className="h-3.5 w-3.5" />} label="Classroom" value={batch.classroom || '—'} />
+                      <BatchMetaRow icon={<UserCheck className="h-3.5 w-3.5" />} label="Faculty" value={faculty?.name || 'Unassigned'} />
+                      <BatchMetaRow icon={<Calendar className="h-3.5 w-3.5" />} label="Schedule" value={schedule} />
+                    </div>
+
+                    <div className="mt-auto pt-4">
+                      <div className="mb-1.5 flex items-center justify-between text-xs">
+                        <span className="text-[var(--fb-text-secondary)]">Seat capacity</span>
+                        <span className="font-medium text-[var(--fb-text-primary)] tabular-nums">
+                          {enrolled} / {capacity || '—'}
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-[var(--fb-bg-app)]">
+                        <div
+                          className={`h-full rounded-full ${seatsLeft === 0 ? 'bg-[var(--fb-status-warning)]' : 'bg-[var(--fb-primary)]'}`}
+                          style={{ width: `${capacityPct}%` }}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-[var(--fb-text-secondary)]">
+                        {seatsLeft > 0 ? `${seatsLeft} seats available` : 'Batch is full'}
+                      </p>
+                    </div>
+                  </article>
                 );
               })}
             </div>
@@ -2320,11 +2406,7 @@ export const AdminDashboard: React.FC = () => {
                 return (
                   <div key={student.id} className="py-3 flex items-center justify-between text-xs">
                     <div className="flex items-center space-x-3">
-                      <img
-                        src={student.avatar}
-                        alt={student.name}
-                        className="w-8 h-8 rounded-full object-cover border border-[#DADCE0] dark:border-[#3C4043]"
-                      />
+                      <StudentAvatar src={student.avatar} name={student.name} size="sm" />
                       <div>
                         <div className="font-bold text-[#202124] dark:text-[#E8EAED] text-sm">{student.name}</div>
                         <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
@@ -2457,66 +2539,104 @@ export const AdminDashboard: React.FC = () => {
           columns={[
             {
               key: 'invoiceNo',
-              header: 'Invoice & Month',
+              header: 'Invoice & month',
               sortable: true,
+              width: '170px',
               render: (inv) => (
-                <div>
-                  <div className="font-bold text-[#202124] dark:text-[#E8EAED]">{inv.monthYear}</div>
-                  <div className="text-[10px] font-mono text-[#5F6368] dark:text-[#9AA0A6]">{inv.invoiceNo}</div>
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-[var(--fb-text-primary)]">{inv.monthYear}</div>
+                  <div className="truncate font-mono text-[11px] text-[var(--fb-text-secondary)]">{inv.invoiceNo}</div>
                 </div>
               )
             },
             {
               key: 'student',
               header: 'Student',
+              width: '180px',
               render: (inv) => {
                 const student = students.find(s => s.id === inv.studentId);
                 return (
-                  <div>
-                    <div className="font-semibold text-[#202124] dark:text-[#E8EAED]">{student?.name}</div>
-                    <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6]">{student?.classGrade}</div>
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-[var(--fb-text-primary)]">{student?.name || 'Student'}</div>
+                    <div className="truncate text-[11px] text-[var(--fb-text-secondary)]">{student?.classGrade}</div>
                   </div>
                 );
               }
             },
             {
               key: 'netAmount',
-              header: 'Net Fee',
+              header: 'Net fee',
               sortable: true,
+              align: 'right',
+              width: '120px',
               render: (inv) => (
-                <span className="font-mono font-bold text-[#202124] dark:text-white">
+                <span className="font-medium tabular-nums text-[var(--fb-text-primary)]">
                   ₹{(inv.netAmount ?? 0).toLocaleString('en-IN')}
                 </span>
               )
             },
             {
               key: 'paidAmount',
-              header: 'Paid Amount',
+              header: 'Paid',
               sortable: true,
+              align: 'right',
+              width: '120px',
               render: (inv) => (
-                <span className="font-mono font-bold text-[#188038] dark:text-[#81C995]">
+                <span className="font-medium tabular-nums text-[var(--fb-status-success)]">
                   ₹{(inv.paidAmount ?? 0).toLocaleString('en-IN')}
                 </span>
               )
             },
             {
+              key: 'balance',
+              header: 'Balance',
+              align: 'right',
+              width: '120px',
+              render: (inv) => {
+                const balance = Math.max(0, (inv.netAmount ?? 0) - (inv.paidAmount ?? 0));
+                return (
+                  <span
+                    className={`font-semibold tabular-nums ${
+                      balance > 0 ? 'text-[var(--fb-status-error)]' : 'text-[var(--fb-text-muted)]'
+                    }`}
+                  >
+                    ₹{balance.toLocaleString('en-IN')}
+                  </span>
+                );
+              }
+            },
+            {
               key: 'dueDate',
-              header: 'Due Date',
-              render: (inv) => (
-                <div>
-                  <div className="text-[#5F6368] dark:text-[#9AA0A6]">{nextPaymentDueDate(inv)}</div>
-                  {inv.installments && inv.installments.length > 0 && (
-                    <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6]">
-                      {installmentsSummary(inv.installments).paidCount}/{inv.installments.length} instalments paid
+              header: 'Due date',
+              width: '150px',
+              render: (inv) => {
+                const dueDate = nextPaymentDueDate(inv);
+                const isOverdue = inv.status !== 'paid' && dueDate < todayStr;
+                return (
+                  <div className="min-w-0">
+                    <div
+                      className={`truncate font-medium tabular-nums ${
+                        isOverdue ? 'text-[var(--fb-status-error)]' : 'text-[var(--fb-text-primary)]'
+                      }`}
+                      title={isOverdue ? 'Overdue' : 'Next payment due'}
+                    >
+                      {dueDate}
                     </div>
-                  )}
-                </div>
-              )
+                    {inv.installments && inv.installments.length > 0 && (
+                      <div className="truncate text-[11px] text-[var(--fb-text-secondary)]">
+                        {installmentsSummary(inv.installments).paidCount}/{inv.installments.length} instalments paid
+                      </div>
+                    )}
+                  </div>
+                );
+              }
             },
             {
               key: 'status',
               header: 'Status',
               sortable: true,
+              align: 'center',
+              width: '130px',
               render: (inv) => {
                 const reportedPending = pendingPaymentSubmissions.some(
                   submission => submission.invoiceId === inv.id && submission.status === 'pending_verification'
@@ -2524,8 +2644,16 @@ export const AdminDashboard: React.FC = () => {
                 return (
                   <StatusChip
                     label={reportedPending ? 'verification pending' : inv.status.replace('_', ' ')}
-                    variant={inv.status === 'paid' ? 'success' : inv.status === 'overdue' ? 'error' : 'warning'}
-                    size="xs"
+                    variant={
+                      inv.status === 'paid'
+                        ? 'success'
+                        : reportedPending
+                          ? 'info'
+                          : inv.status === 'overdue'
+                            ? 'error'
+                            : 'warning'
+                    }
+                    dot={false}
                   />
                 );
               }
@@ -2534,75 +2662,68 @@ export const AdminDashboard: React.FC = () => {
               key: 'actions',
               header: '',
               align: 'right',
+              width: '64px',
               render: (inv) => {
                 const isPaid = inv.status === 'paid';
                 const student = students.find(s => s.id === inv.studentId);
                 const balance = (inv.netAmount ?? 0) - (inv.paidAmount ?? 0);
 
                 return (
-                  <div className="flex items-center justify-end space-x-1.5">
-                    {inv.installments && inv.installments.length > 0 && (
-                      <ConsoleButton
-                        variant="secondary"
-                        size="xs"
-                        icon={<Calendar className="w-3 h-3" />}
-                        onClick={() => {
-                          setInstallmentInvoiceId(inv.id);
-                          setShowInstallmentsModal(true);
-                        }}
-                      >
-                        Instalments
-                      </ConsoleButton>
-                    )}
-
-                    {(inv.paidAmount ?? 0) > 0 && (
-                      <ConsoleButton
-                        variant="secondary"
-                        size="xs"
-                        icon={<FileText className="w-3 h-3" />}
-                        onClick={() => setActiveReceiptInvoice(inv)}
-                      >
-                        Receipt
-                      </ConsoleButton>
-                    )}
-
-                    {!isPaid && (
-                      <>
-                        <ConsoleButton
-                          variant="secondary"
-                          size="xs"
-                          icon={<QrCode className="w-3 h-3 text-[#188038]" />}
-                          onClick={() => setActiveUpiModalInvoice(inv)}
-                          title="Counter UPI QR"
-                        >
-                          UPI QR
-                        </ConsoleButton>
-
-                        <ConsoleButton
-                          variant="secondary"
-                          size="xs"
-                          icon={<Share2 className="w-3 h-3 text-[#188038]" />}
-                          onClick={() => {
-                            const fatherPhone = student?.guardian.fatherPhone || student?.phone || '';
-                            const dueAmount = inv.installments && inv.installments.length ? nextPaymentDueAmount(inv) : (balance ?? 0);
-                            const dueOn = nextPaymentDueDate(inv);
-                            setActiveWhatsappModal({
-                              title: `Fee Due Reminder for ${student?.name}`,
-                              phone: fatherPhone,
-                              message: `Dear Parent, gentle reminder that the coaching fee of ₹${dueAmount.toLocaleString('en-IN')} for ${student?.name} is due on ${dueOn} at ${currentOrg.name}. You can pay directly via UPI ID: ${currentOrg.upiId}.`
-                            });
-                          }}
-                        >
-                          Reminder
-                        </ConsoleButton>
-                      </>
-                    )}
-                  </div>
+                  <ActionDropdown
+                    label={`Invoice actions for ${inv.invoiceNo}`}
+                    items={[
+                      ...(inv.installments && inv.installments.length > 0
+                        ? [
+                            {
+                              label: 'View instalments',
+                              icon: <Calendar className="h-3.5 w-3.5" />,
+                              onClick: () => {
+                                setInstallmentInvoiceId(inv.id);
+                                setShowInstallmentsModal(true);
+                              }
+                            }
+                          ]
+                        : []),
+                      ...((inv.paidAmount ?? 0) > 0
+                        ? [
+                            {
+                              label: 'Print receipt',
+                              icon: <FileText className="h-3.5 w-3.5" />,
+                              onClick: () => setActiveReceiptInvoice(inv)
+                            }
+                          ]
+                        : []),
+                      ...(!isPaid
+                        ? [
+                            {
+                              label: 'Counter UPI QR',
+                              icon: <QrCode className="h-3.5 w-3.5" />,
+                              onClick: () => setActiveUpiModalInvoice(inv)
+                            },
+                            {
+                              label: 'Send reminder',
+                              icon: <Share2 className="h-3.5 w-3.5" />,
+                              onClick: () => {
+                                const fatherPhone = student?.guardian.fatherPhone || student?.phone || '';
+                                const dueAmount = inv.installments && inv.installments.length ? nextPaymentDueAmount(inv) : (balance ?? 0);
+                                const dueOn = nextPaymentDueDate(inv);
+                                setActiveWhatsappModal({
+                                  title: `Fee Due Reminder for ${student?.name}`,
+                                  phone: fatherPhone,
+                                  message: `Dear Parent, gentle reminder that the coaching fee of ₹${dueAmount.toLocaleString('en-IN')} for ${student?.name} is due on ${dueOn} at ${currentOrg.name}. You can pay directly via UPI ID: ${currentOrg.upiId}.`
+                                });
+                              }
+                            }
+                          ]
+                        : [])
+                    ]}
+                  />
                 );
               }
             }
           ]}
-          data={invoices}
+          minWidth={1100}
+          data={filteredInvoices}
           footerExtra={
             invoicesHasMore ? (
               <PaginationLoadStrip
@@ -2615,7 +2736,8 @@ export const AdminDashboard: React.FC = () => {
             ) : undefined
           }
           keyExtractor={(inv) => inv.id}
-          searchPlaceholder="Search invoices by student, number..."
+          searchPlaceholder="Search invoices by student, roll no or number..."
+          onSearchChange={setInvoiceSearch}
           toolbarActions={
             <div className="flex items-center gap-2">
               <ConsoleButton
@@ -2998,11 +3120,7 @@ export const AdminDashboard: React.FC = () => {
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center space-x-3">
-                        <img
-                          src={t.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(t.name)}`}
-                          alt={t.name}
-                          className="w-10 h-10 rounded-full object-cover border border-[#DADCE0] dark:border-[#3C4043]"
-                        />
+                        <StudentAvatar src={t.avatar} name={t.name} size="md" />
                         <div>
                           <div className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED]">{t.name}</div>
                           <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">{t.qualification}</div>
@@ -3886,7 +4004,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-lg rounded-2xl p-6 shadow-xl space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-lg rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -4068,7 +4186,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -4197,7 +4315,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -4344,7 +4462,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -4488,7 +4606,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-lg rounded-2xl p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-lg rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4 max-h-[90vh] overflow-y-auto"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -4648,7 +4766,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-lg rounded-2xl p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-lg rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4 max-h-[90vh] overflow-y-auto"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -4755,7 +4873,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -4834,7 +4952,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -4985,7 +5103,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -5061,7 +5179,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -5139,7 +5257,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-md rounded-2xl p-6 shadow-xl space-y-1"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-1"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -5233,7 +5351,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-md rounded-2xl p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4 max-h-[90vh] overflow-y-auto"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -5380,7 +5498,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] w-full max-w-lg rounded-2xl p-6 shadow-xl space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-lg rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}

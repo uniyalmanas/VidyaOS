@@ -13,20 +13,20 @@ export const ConsoleInput = React.forwardRef<HTMLInputElement, ConsoleInputProps
     const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
 
     return (
-      <div className="space-y-1 w-full text-left">
+      <div className="w-full space-y-1.5 text-left">
         {label && (
           <label
             htmlFor={inputId}
-            className="block text-xs font-bold font-google-sans text-[#3C4043] dark:text-[#C4C7C5]"
+            className="block text-xs font-medium text-[var(--fb-text-secondary)]"
           >
             {label}
-            {props.required && <span className="text-red-500 ml-0.5">*</span>}
+            {props.required && <span className="ml-0.5 text-[var(--fb-status-error)]">*</span>}
           </label>
         )}
 
         <div className="relative flex items-center">
           {icon && (
-            <div className="absolute left-3 text-[#5F6368] dark:text-[#9AA0A6] pointer-events-none flex-shrink-0">
+            <div className="pointer-events-none absolute left-3 flex flex-shrink-0 items-center text-[var(--fb-text-muted)]">
               {icon}
             </div>
           )}
@@ -34,27 +34,27 @@ export const ConsoleInput = React.forwardRef<HTMLInputElement, ConsoleInputProps
           <input
             id={inputId}
             ref={ref}
-            className={`w-full text-xs font-medium text-[#202124] dark:text-[#E8EAED] bg-white dark:bg-[#1E1F20] border rounded-lg transition-all duration-150 py-2 ${
-              icon ? 'pl-9' : 'pl-3'
-            } ${iconRight ? 'pr-9' : 'pr-3'} ${
+            className={`h-10 w-full rounded-lg border bg-[var(--fb-bg-surface)] px-3 text-sm text-[var(--fb-text-primary)] transition-[border-color,box-shadow] duration-150 placeholder:text-[var(--fb-text-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary-border)] disabled:cursor-not-allowed disabled:opacity-60 ${
+              icon ? 'pl-9' : ''
+            } ${iconRight ? 'pr-9' : ''} ${
               error
-                ? 'border-[#D93025] focus:ring-2 focus:ring-[#D93025]/30'
-                : 'border-[#DADCE0] dark:border-[#3C4043] hover:border-[#BDC1C6] focus:border-[#FFA000] focus:ring-2 focus:ring-[#FFA000]/25'
-            } focus:outline-none disabled:bg-[#F1F3F4] dark:disabled:bg-[#282A2C] disabled:opacity-60 disabled:cursor-not-allowed ${className}`}
+                ? 'border-[var(--fb-status-error)]'
+                : 'border-[var(--fb-border-strong)] hover:border-[var(--fb-text-muted)]'
+            } ${className}`}
             {...props}
           />
 
           {iconRight && (
-            <div className="absolute right-3 text-[#5F6368] dark:text-[#9AA0A6] flex-shrink-0">
+            <div className="absolute right-3 flex flex-shrink-0 items-center text-[var(--fb-text-muted)]">
               {iconRight}
             </div>
           )}
         </div>
 
         {error ? (
-          <p className="text-[11px] text-[#D93025] dark:text-[#F28B82] font-medium">{error}</p>
+          <p className="text-[11px] font-medium text-[var(--fb-status-error)]">{error}</p>
         ) : helperText ? (
-          <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">{helperText}</p>
+          <p className="text-[11px] text-[var(--fb-text-secondary)]">{helperText}</p>
         ) : null}
       </div>
     );
@@ -74,34 +74,34 @@ export const ConsoleSelect = React.forwardRef<HTMLSelectElement, ConsoleSelectPr
     const selectId = id || (label ? label.toLowerCase().replace(/\s+/g, '-') : undefined);
 
     return (
-      <div className="space-y-1 w-full text-left">
+      <div className="w-full space-y-1.5 text-left">
         {label && (
           <label
             htmlFor={selectId}
-            className="block text-xs font-bold font-google-sans text-[#3C4043] dark:text-[#C4C7C5]"
+            className="block text-xs font-medium text-[var(--fb-text-secondary)]"
           >
             {label}
-            {props.required && <span className="text-red-500 ml-0.5">*</span>}
+            {props.required && <span className="ml-0.5 text-[var(--fb-status-error)]">*</span>}
           </label>
         )}
 
         <select
           id={selectId}
           ref={ref}
-          className={`w-full text-xs font-medium text-[#202124] dark:text-[#E8EAED] bg-white dark:bg-[#1E1F20] border rounded-lg transition-all duration-150 py-2 px-3 ${
+          className={`h-10 w-full rounded-lg border bg-[var(--fb-bg-surface)] px-3 text-sm text-[var(--fb-text-primary)] transition-[border-color,box-shadow] duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary-border)] disabled:cursor-not-allowed disabled:opacity-60 ${
             error
-              ? 'border-[#D93025] focus:ring-2 focus:ring-[#D93025]/30'
-              : 'border-[#DADCE0] dark:border-[#3C4043] hover:border-[#BDC1C6] focus:border-[#FFA000] focus:ring-2 focus:ring-[#FFA000]/25'
-          } focus:outline-none disabled:bg-[#F1F3F4] dark:disabled:bg-[#282A2C] disabled:opacity-60 disabled:cursor-not-allowed ${className}`}
+              ? 'border-[var(--fb-status-error)]'
+              : 'border-[var(--fb-border-strong)] hover:border-[var(--fb-text-muted)]'
+          } ${className}`}
           {...props}
         >
           {children}
         </select>
 
         {error ? (
-          <p className="text-[11px] text-[#D93025] dark:text-[#F28B82] font-medium">{error}</p>
+          <p className="text-[11px] font-medium text-[var(--fb-status-error)]">{error}</p>
         ) : helperText ? (
-          <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">{helperText}</p>
+          <p className="text-[11px] text-[var(--fb-text-secondary)]">{helperText}</p>
         ) : null}
       </div>
     );

@@ -28,49 +28,43 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
   animated = true
 }) => {
   return (
-    <motion.div
-      initial={animated ? { opacity: 0, y: 12 } : false}
+    <motion.section
+      initial={animated ? { opacity: 0, y: 8 } : false}
       whileInView={animated ? { opacity: 1, y: 0 } : undefined}
       viewport={{ once: true, amount: 0.12 }}
-      transition={{ duration: 0.34, ease: [0.25, 1, 0.5, 1] }}
-      className={`bg-white/95 dark:bg-[#1C1C1E]/95 border border-black/[0.06] dark:border-white/[0.08] rounded-2xl sm:rounded-3xl shadow-[0_4px_24px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.32)] overflow-hidden transition-[box-shadow,border-color] duration-200 ${className}`}
+      transition={{ duration: 0.24, ease: [0.25, 1, 0.5, 1] }}
+      className={`overflow-hidden rounded-[var(--ui-radius-card)] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-[var(--fb-shadow-xs)] ${className}`}
     >
       {(title || action) && (
-        <div className="px-4 py-3 sm:px-6 sm:py-4 border-b border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-3 bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-md">
-          <div className="flex items-center space-x-3 min-w-0">
+        <header className="flex items-center justify-between gap-3 border-b border-[var(--fb-border-subtle)] px-4 py-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             {icon && (
-              <div className="w-8 h-8 rounded-xl bg-[var(--fb-accent-subtle)] border border-[var(--fb-accent-border)] flex items-center justify-center flex-shrink-0 text-[var(--fb-accent)] transition-transform duration-200 group-hover:scale-105">
+              <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--fb-bg-app)] text-[var(--fb-text-secondary)]">
                 {icon}
               </div>
             )}
             <div className="min-w-0">
               {typeof title === 'string' ? (
-                <h3 className="text-sm font-semibold font-apple-text tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] truncate">
-                  {title}
-                </h3>
+                <h3 className="truncate text-sm font-semibold text-[var(--fb-text-primary)]">{title}</h3>
               ) : (
                 title
               )}
               {subtitle && (
-                <p className="text-xs text-[#86868B] dark:text-[#86868B] mt-0.5 truncate font-apple-text">
-                  {subtitle}
-                </p>
+                <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">{subtitle}</p>
               )}
             </div>
           </div>
-          {action && <div className="flex-shrink-0">{action}</div>}
-        </div>
+          {action && <div className="flex flex-shrink-0 items-center">{action}</div>}
+        </header>
       )}
 
-      <div className={noPadding ? bodyClassName : `p-4 sm:p-6 ${bodyClassName}`}>
-        {children}
-      </div>
+      <div className={noPadding ? bodyClassName : `p-4 ${bodyClassName}`}>{children}</div>
 
       {footer && (
-        <div className="px-4 py-3 sm:px-6 sm:py-3.5 border-t border-black/[0.06] dark:border-white/[0.08] bg-black/[0.02] dark:bg-white/[0.02] text-xs text-[#86868B] font-apple-text">
+        <footer className="border-t border-[var(--fb-border-subtle)] bg-[var(--fb-bg-app)] px-4 py-2.5 text-xs text-[var(--fb-text-secondary)]">
           {footer}
-        </div>
+        </footer>
       )}
-    </motion.div>
+    </motion.section>
   );
 };

@@ -117,7 +117,7 @@ export const PlatformDashboard: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto p-3 sm:p-5 lg:p-8 space-y-4 sm:space-y-6">
+    <div className="mx-auto max-w-[1600px] space-y-5 p-4 sm:p-6 lg:p-8">
       <div className="relative overflow-hidden rounded-[30px] border border-black/[0.06] dark:border-white/[0.08] bg-[radial-gradient(circle_at_top_left,_rgba(120,120,128,0.07),_transparent_32%),radial-gradient(circle_at_bottom_right,_rgba(174,174,178,0.1),_transparent_25%),linear-gradient(180deg,rgba(255,255,255,0.78),rgba(242,242,244,0.96))] dark:bg-[radial-gradient(circle_at_top_left,_rgba(174,174,178,0.06),_transparent_32%),radial-gradient(circle_at_bottom_right,_rgba(174,174,178,0.08),_transparent_25%),linear-gradient(180deg,rgba(28,28,30,0.98),rgba(17,17,19,0.96))] p-3 sm:p-4 shadow-[0_20px_40px_rgba(15,23,42,0.04)] dark:shadow-[0_20px_40px_rgba(0,0,0,0.35)]">
       {/* Platform Header */}
       <PageHeader

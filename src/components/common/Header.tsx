@@ -175,8 +175,8 @@ export const Header: React.FC<HeaderProps> = ({
   const unreadCount = notifications.filter(n => !n.read).length;
 
   return (
-    <header className="bg-white/85 dark:bg-[#141416]/85 backdrop-blur-2xl border-b border-black/[0.08] dark:border-white/[0.1] sticky top-0 z-40 h-16 sm:h-14 transition-colors duration-150 select-none">
-      <div className="h-full px-2.5 sm:px-4 md:px-6 flex items-center justify-between gap-2 sm:gap-4 w-full">
+    <header className="sticky top-0 z-40 flex h-[var(--ui-header-height)] select-none items-center border-b border-[var(--fb-border)] bg-[var(--fb-bg-surface)] transition-colors duration-150">
+      <div className="flex h-full w-full items-center justify-between gap-3 px-4 sm:px-6">
         {/* Left Section: Sidebar Toggle & Brand (Flex-shrinkable so right profile never gets pushed out) */}
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-shrink">
           {/* Mobile Drawer Hamburger for other roles if applicable */}

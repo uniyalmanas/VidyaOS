@@ -19,50 +19,39 @@ export const StatusChip: React.FC<StatusChipProps> = ({
 }) => {
   const variantStyles = {
     success: {
-      bg: 'bg-[#34C759]/12 dark:bg-[#30D158]/15',
-      text: 'text-[#248A3D] dark:text-[#30D158]',
-      border: 'border-[#34C759]/25 dark:border-[#30D158]/30',
-      dotColor: 'bg-[#34C759] dark:bg-[#30D158]'
+      className: 'bg-[var(--fb-status-success-bg)] text-[var(--fb-status-success)] border-[var(--fb-status-success-border)]',
+      dotColor: 'bg-[var(--fb-status-success)]'
     },
     warning: {
-      bg: 'bg-[#FF9500]/12 dark:bg-[#FF9F0A]/15',
-      text: 'text-[#C96B00] dark:text-[#FF9F0A]',
-      border: 'border-[#FF9500]/25 dark:border-[#FF9F0A]/30',
-      dotColor: 'bg-[#FF9500] dark:bg-[#FF9F0A]'
+      className: 'bg-[var(--fb-status-warning-bg)] text-[var(--fb-status-warning)] border-[var(--fb-status-warning-border)]',
+      dotColor: 'bg-[var(--fb-status-warning)]'
     },
     error: {
-      bg: 'bg-[#FF3B30]/12 dark:bg-[#FF453A]/15',
-      text: 'text-[#D70015] dark:text-[#FF453A]',
-      border: 'border-[#FF3B30]/25 dark:border-[#FF453A]/30',
-      dotColor: 'bg-[#FF3B30] dark:bg-[#FF453A]'
+      className: 'bg-[var(--fb-status-error-bg)] text-[var(--fb-status-error)] border-[var(--fb-status-error-border)]',
+      dotColor: 'bg-[var(--fb-status-error)]'
     },
     info: {
-      bg: 'bg-[#0071E3]/12 dark:bg-[#2997FF]/15',
-      text: 'text-[#0071E3] dark:text-[#2997FF]',
-      border: 'border-[#0071E3]/25 dark:border-[#2997FF]/30',
-      dotColor: 'bg-[#0071E3] dark:bg-[#2997FF]'
+      className: 'bg-[var(--fb-primary-subtle)] text-[var(--fb-primary)] border-[var(--fb-primary-border)]',
+      dotColor: 'bg-[var(--fb-primary)]'
     },
     neutral: {
-      bg: 'bg-black/[0.04] dark:bg-white/[0.08]',
-      text: 'text-[#86868B] dark:text-[#A1A1A6]',
-      border: 'border-black/[0.06] dark:border-white/[0.12]',
-      dotColor: 'bg-[#86868B] dark:bg-[#A1A1A6]'
+      className: 'bg-[var(--fb-bg-app)] text-[var(--fb-text-secondary)] border-[var(--fb-border)]',
+      dotColor: 'bg-[var(--fb-text-muted)]'
     }
-  };
+  } as const;
 
   const currentVariant = variantStyles[variant];
-
   const sizeClasses = {
-    xs: 'text-[10.5px] px-2.5 py-0.5 gap-1.5',
-    sm: 'text-xs px-3 py-1 gap-1.5'
-  };
+    xs: 'px-2 py-0.5 text-[10px] gap-1',
+    sm: 'px-2.5 py-1 text-[11px] gap-1.5'
+  } as const;
 
   return (
     <span
-      className={`inline-flex items-center font-medium font-apple-text tracking-tight rounded-full border ${currentVariant.bg} ${currentVariant.text} ${currentVariant.border} ${sizeClasses[size]} ${className}`}
+      className={`inline-flex max-w-full items-center rounded-md border font-medium leading-4 ${currentVariant.className} ${sizeClasses[size]} ${className}`}
     >
-      {dot && <span className={`w-1.5 h-1.5 rounded-full ${currentVariant.dotColor}`} />}
-      <span className="capitalize">{label}</span>
+      {dot && <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${currentVariant.dotColor}`} />}
+      <span className="truncate">{label}</span>
     </span>
   );
 };

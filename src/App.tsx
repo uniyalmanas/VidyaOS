@@ -467,7 +467,7 @@ const MainView: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[radial-gradient(circle_at_top,_rgba(120,120,128,0.08),_transparent_36%),_linear-gradient(180deg,#F5F5F7_0%,#F2F2F4_100%)] dark:bg-[radial-gradient(circle_at_top,_rgba(174,174,178,0.08),_transparent_30%),_linear-gradient(180deg,#111113_0%,#18181A_100%)] text-[#1D1D1F] dark:text-[#F5F5F7] transition-colors duration-200 overflow-x-hidden font-apple-text selection:bg-black/10 selection:text-[#3A3A3C]">
+    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[var(--fb-bg-app)] text-[var(--fb-text-primary)] font-apple-text transition-colors duration-200">
       <Header
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
@@ -496,7 +496,7 @@ const MainView: React.FC = () => {
           />
         )}
 
-        <main className="flex-1 overflow-y-auto pb-28 md:pb-16 custom-scrollbar bg-transparent px-2 sm:px-4 lg:px-6 pt-2 sm:pt-3 lg:pt-4">
+        <main className="custom-scrollbar relative flex-1 overflow-y-auto pb-24 md:pb-8">
           {currentUser.role === 'PLATFORM_OWNER' && !normalizedPath.startsWith('/admin') && (
             <ProtectedRoute allowedRoles={['PLATFORM_OWNER']}>
               <PlatformDashboard />
