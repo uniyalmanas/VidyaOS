@@ -76,78 +76,10 @@ interface AcademicProviderProps {
  * merges batch assignments into the canonical record, assigns distinct non-shared userIds,
  * and identifies redundant duplicate documents to delete from Firestore.
  */
+import { normalizeAndDeduplicateTeachers, getNextTeacherIntegerId } from '../../lib/onboarding';
+
 export function cleanAndDeduplicateTeachers(rawTeachers: Teacher[]): { cleaned: Teacher[]; removed: Teacher[] } {
-  const seenPhone = new Map<string, Teacher>();
-  const seenName = new Map<string, Teacher>();
-  const cleaned: Teacher[] = [];
-  const removed: Teacher[] = [];
-
-  rawTeachers.forEach(t => {
-    const cleanDigits = (t.phone || '').replace(/[^0-9]/g, '').slice(-10);
-    const cleanName = (t.name || '').trim().toLowerCase();
-    const phoneKey = cleanDigits ? `${t.orgId}::${cleanDigits}` : null;
-    const nameKey = cleanName ? `${t.orgId}::${cleanName}` : null;
-
-    let canonical: Teacher | undefined;
-    if (phoneKey && seenPhone.has(phoneKey)) {
-      canonical = seenPhone.get(phoneKey);
-    } else if (nameKey && seenName.has(nameKey)) {
-      canonical = seenName.get(nameKey);
-    }
-
-    if (canonical) {
-      // Merge batch assignments into canonical record
-      canonical.assignedBatchIds = Array.from(new Set([
-        ...(canonical.assignedBatchIds || []),
-        ...(t.assignedBatchIds || [])
-      ]));
-      removed.push(t);
-    } else {
-      // Ensure unique non-shared userId
-      const safeTeacher: Teacher = {
-        ...t,
-        userId: t.userId || `user-teach-${cleanDigits || t.id}-${Math.random().toString(36).substring(2, 6)}`
-      };
-      if (phoneKey) seenPhone.set(phoneKey, safeTeacher);
-      if (nameKey) seenName.set(nameKey, safeTeacher);
-      cleaned.push(safeTeacher);
-    }
-  });
-
-  // Assign or preserve unique sequential integerIds per organization starting from 1
-  const usedPerOrg = new Map<string, Set<number>>();
-  cleaned.forEach(t => {
-    const org = t.orgId || 'org-default';
-    if (!usedPerOrg.has(org)) usedPerOrg.set(org, new Set<number>());
-    if (typeof t.integerId === 'number' && t.integerId > 0 && !usedPerOrg.get(org)!.has(t.integerId)) {
-      usedPerOrg.get(org)!.add(t.integerId);
-    }
-  });
-
-  const nextPerOrg = new Map<string, number>();
-  const withIntegerIds = cleaned.map(t => {
-    const org = t.orgId || 'org-default';
-    const used = usedPerOrg.get(org)!;
-    let nextId = nextPerOrg.get(org) || 1;
-    let intId = t.integerId;
-
-    if (typeof intId !== 'number' || intId <= 0) {
-      while (used.has(nextId)) {
-        nextId++;
-      }
-      intId = nextId;
-      used.add(intId);
-      nextId++;
-      nextPerOrg.set(org, nextId);
-    }
-
-    return {
-      ...t,
-      integerId: intId
-    };
-  });
-
-  return { cleaned: withIntegerIds, removed };
+  return normalizeAndDeduplicateTeachers(rawTeachers);
 }
 
 export const AcademicProvider: React.FC<AcademicProviderProps> = ({
@@ -328,9 +260,7 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
     }
 
     const uniqueUserId = data.userId || `user-teach-${cleanDigits || Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
-    const orgTeachers = teachers.filter(t => t.orgId === currentOrg.id);
-    const maxExistingIntegerId = orgTeachers.reduce((max, t) => Math.max(max, t.integerId || 0), 0);
-    const nextIntegerId = data.integerId || (maxExistingIntegerId + 1);
+    const nextIntegerId = data.integerId || getNextTeacherIntegerId(teachers, currentOrg.id);
 
     const newTeacher: Teacher = {
       userId: uniqueUserId,
