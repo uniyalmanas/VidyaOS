@@ -281,7 +281,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onTouchStart={handleTouchStart}
             onDoubleClick={handleDoubleClick}
             className={`hidden md:flex items-center justify-center absolute top-0 -right-1 w-2.5 h-full cursor-col-resize z-30 group select-none transition-colors ${
-              isResizing ? 'bg-[#0071E3]' : 'hover:bg-[#0071E3]/40'
+              isResizing ? 'bg-[var(--fb-primary)]' : 'hover:bg-[var(--fb-primary)]/40'
             }`}
             title="Drag to resize sidebar width · Double-click to reset (248px)"
             aria-label="Drag to resize sidebar width"
@@ -291,7 +291,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className={`w-1 h-8 rounded-full transition-all duration-150 ${
                 isResizing
                   ? 'bg-slate-900 dark:bg-white scale-y-125'
-                  : 'bg-transparent group-hover:bg-[#0071E3]'
+                  : 'bg-transparent group-hover:bg-[var(--fb-primary)]'
               }`}
             />
           </div>
@@ -319,11 +319,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Front Desk Staff Workspace Pill (If logged in as staff) */}
         {isStaff && (
-          <div className={`mx-2 mt-2.5 mb-1 px-3 py-2 bg-[#E8F0FE] dark:bg-[#1A73E8]/15 rounded-xl border border-[#D2E3FC] dark:border-[#1A73E8]/30 flex items-center space-x-2 ${isCollapsed ? 'md:justify-center md:px-2' : ''}`}>
-            <span className="w-2 h-2 rounded-full bg-[#1A73E8] animate-pulse shrink-0" />
-            <div className={`text-[11px] leading-tight text-[#174EA6] dark:text-[#8AB4F8] ${isCollapsed ? 'md:hidden' : ''}`}>
+          <div className={`mx-2 mt-2.5 mb-1 px-3 py-2 bg-amber-500/10 dark:bg-amber-500/15 rounded-xl border border-amber-500/25 dark:border-amber-500/30 flex items-center space-x-2 ${isCollapsed ? 'md:justify-center md:px-2' : ''}`}>
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+            <div className={`text-[11px] leading-tight text-amber-900 dark:text-amber-200 ${isCollapsed ? 'md:hidden' : ''}`}>
               <span className="font-bold block">Front Desk Counter</span>
-              <span className="text-[10px] text-[#1967D2] dark:text-[#AECBFA]">Limited Staff Mode</span>
+              <span className="text-[10px] text-amber-700 dark:text-amber-300/80">Staff Operations Mode</span>
             </div>
           </div>
         )}
@@ -400,7 +400,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                           item.badgeColor
                             ? item.badgeColor
                             : isActive
-                            ? 'bg-[#EAF4FF] text-[#005ECF] dark:text-[#5AC8FA]'
+                            ? 'bg-[var(--fb-primary)]/10 text-[var(--fb-primary)] dark:bg-[var(--fb-primary)]/20 dark:text-[var(--fb-primary-light)]'
                             : 'bg-black/[0.04] text-[#86868B] dark:bg-white/[0.08] dark:text-[#86868B]'
                         }`}
                       >

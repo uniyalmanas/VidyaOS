@@ -18,6 +18,8 @@ import {
   X,
   Sparkles,
   ChevronDown,
+  ChevronLeft,
+  ArrowRight,
   UserCheck,
   HeartHandshake,
   GraduationCap,
@@ -57,6 +59,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
   const [activeChannelId, setLocalActiveChannelId] = useState<string>(
     initialChannelId || activeChatChannelId || chatChannels[0]?.id || ''
   );
+  const [mobileView, setMobileView] = useState<'channels' | 'chat'>('chat');
 
   const [messageInput, setMessageInput] = useState<string>('');
   const [selectedTag, setSelectedTag] = useState<ChatMessageTag>('general');
@@ -245,7 +248,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
       case 'STUDENT':
       default:
         return (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-900 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-300/40">
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-100 text-cyan-900 dark:bg-cyan-950/60 dark:text-cyan-300 border border-cyan-300/40">
             Student
           </span>
         );
@@ -287,45 +290,57 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
   const quickEmojis = ['👍', '❤️', '💡', '👏', '❓', '🎯', '🙏'];
 
   return (
-    <div className={`flex flex-col md:flex-row h-[720px] rounded-2xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] overflow-hidden shadow-xl ${className}`}>
+    <div className={`flex flex-col md:flex-row h-[calc(100dvh-170px)] min-h-[500px] max-h-[820px] md:h-[720px] rounded-xl sm:rounded-2xl border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] overflow-hidden shadow-lg ${className}`}>
       {/* 1. LEFT SLACK-STYLE CHANNELS SIDEBAR */}
-      <div className="w-full md:w-72 bg-[#F8F9FA] dark:bg-[#202124] border-r border-[#DADCE0] dark:border-[#3C4043] flex flex-col flex-shrink-0">
+      <div className={`w-full md:w-72 bg-[var(--fb-bg-surface)] md:bg-[var(--fb-bg-app)] border-r border-[var(--fb-border)] flex-col flex-shrink-0 h-full ${mobileView === 'channels' ? 'flex' : 'hidden md:flex'}`}>
         {/* Workspace Brand Header */}
-        <div className="p-3.5 border-b border-[#DADCE0] dark:border-[#3C4043] flex items-center justify-between">
+        <div className="p-3 sm:p-3.5 border-b border-[var(--fb-border)] flex items-center justify-between">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-google-sans font-bold text-sm text-[#202124] dark:text-[#E8EAED] truncate">
+              <span className="font-display font-bold text-sm text-[var(--fb-text-primary)] truncate">
                 {currentOrg.name}
               </span>
             </div>
             <div className="flex items-center gap-1.5 mt-0.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] font-medium">
+              <span className="text-[11px] text-[var(--fb-text-secondary)] font-medium">
                 VidyaChat · Slack for Education
               </span>
             </div>
           </div>
-          {(currentUser.role === 'CENTER_ADMIN' || currentUser.role === 'TEACHER') && (
-            <button
-              onClick={() => setShowNewChannelModal(true)}
-              className="p-1.5 rounded-lg hover:bg-[#E8EAED] dark:hover:bg-[#303134] text-[#5F6368] dark:text-[#9AA0A6] transition cursor-pointer"
-              title="Create New Channel"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-          )}
+          <div className="flex items-center gap-1">
+            {activeChannel && (
+              <button
+                onClick={() => setMobileView('chat')}
+                className="md:hidden flex items-center gap-1 text-xs px-2.5 py-1 rounded-lg bg-[var(--fb-primary)]/10 text-[var(--fb-primary)] hover:bg-[var(--fb-primary)]/20 font-semibold transition cursor-pointer"
+                title="Go to Active Chat"
+              >
+                <span>Chat</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {(currentUser.role === 'CENTER_ADMIN' || currentUser.role === 'TEACHER') && (
+              <button
+                onClick={() => setShowNewChannelModal(true)}
+                className="p-1.5 rounded-lg hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-[var(--fb-text-secondary)] transition cursor-pointer"
+                title="Create New Channel"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Channel Search */}
-        <div className="p-2.5 border-b border-[#DADCE0]/60 dark:border-[#3C4043]/60">
+        <div className="p-2 sm:p-2.5 border-b border-[var(--fb-border-subtle)]">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-[#80868B]" />
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-[var(--fb-text-muted)]" />
             <input
               type="text"
               value={channelSearch}
               onChange={e => setChannelSearch(e.target.value)}
               placeholder="Jump to channel or batch..."
-              className="w-full text-xs pl-8 pr-3 py-1.5 rounded-lg bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] text-[#202124] dark:text-[#E8EAED] placeholder-[#80868B] focus:outline-none focus:ring-1 focus:ring-[#FFA000]"
+              className="w-full text-xs pl-8 pr-3 py-1.5 rounded-lg bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] text-[var(--fb-text-primary)] placeholder-[var(--fb-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--fb-primary)]"
             />
           </div>
         </div>
@@ -335,7 +350,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
           {/* Announcements */}
           {announcementChannels.length > 0 && (
             <div>
-              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#5F6368] dark:text-[#9AA0A6] flex items-center justify-between">
+              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--fb-text-muted)] flex items-center justify-between">
                 <span>Announcements</span>
                 <span className="text-[9px] font-mono">{announcementChannels.length}</span>
               </div>
@@ -348,15 +363,16 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                       onClick={() => {
                         setLocalActiveChannelId(ch.id);
                         setActiveChatChannelId(ch.id);
+                        setMobileView('chat');
                       }}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition text-left cursor-pointer ${
                         isActive
-                          ? 'bg-[#188038] text-white font-bold shadow-xs'
-                          : 'hover:bg-[#E8EAED] dark:hover:bg-[#282A2C] text-[#3C4043] dark:text-[#C4C7C5]'
+                          ? 'bg-emerald-600 text-white font-bold shadow-xs'
+                          : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)]'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <Megaphone className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-white' : 'text-[#188038]'}`} />
+                        <Megaphone className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-white' : 'text-emerald-600'}`} />
                         <span className="truncate">{ch.displayName}</span>
                       </div>
                     </button>
@@ -369,7 +385,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
           {/* Batch Channels */}
           {batchChannels.length > 0 && (
             <div>
-              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#5F6368] dark:text-[#9AA0A6] flex items-center justify-between">
+              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--fb-text-muted)] flex items-center justify-between">
                 <span>Batch & Class Groups</span>
                 <span className="text-[9px] font-mono">{batchChannels.length}</span>
               </div>
@@ -382,15 +398,16 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                       onClick={() => {
                         setLocalActiveChannelId(ch.id);
                         setActiveChatChannelId(ch.id);
+                        setMobileView('chat');
                       }}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition text-left cursor-pointer ${
                         isActive
-                          ? 'bg-[#FFA000] text-slate-950 font-bold shadow-xs'
-                          : 'hover:bg-[#E8EAED] dark:hover:bg-[#282A2C] text-[#3C4043] dark:text-[#C4C7C5]'
+                          ? 'bg-amber-500 text-slate-950 font-bold shadow-xs'
+                          : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)]'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <Hash className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-slate-950' : 'text-[#FFA000]'}`} />
+                        <Hash className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-slate-950' : 'text-amber-500'}`} />
                         <span className="truncate">{ch.displayName}</span>
                       </div>
                       {ch.unreadCount && ch.unreadCount > 0 ? (
@@ -408,7 +425,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
           {/* Direct & Parent Desk */}
           {directChannels.length > 0 && (
             <div>
-              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#5F6368] dark:text-[#9AA0A6] flex items-center justify-between">
+              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--fb-text-muted)] flex items-center justify-between">
                 <span>Parent-Teacher Desk</span>
                 <span className="text-[9px] font-mono">{directChannels.length}</span>
               </div>
@@ -421,15 +438,16 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                       onClick={() => {
                         setLocalActiveChannelId(ch.id);
                         setActiveChatChannelId(ch.id);
+                        setMobileView('chat');
                       }}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition text-left cursor-pointer ${
                         isActive
-                          ? 'bg-[#1A73E8] text-white font-bold shadow-xs'
-                          : 'hover:bg-[#E8EAED] dark:hover:bg-[#282A2C] text-[#3C4043] dark:text-[#C4C7C5]'
+                          ? 'bg-blue-600 text-white font-bold shadow-xs'
+                          : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)]'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <HeartHandshake className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-white' : 'text-[#1A73E8]'}`} />
+                        <HeartHandshake className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-white' : 'text-blue-600'}`} />
                         <span className="truncate">{ch.displayName}</span>
                       </div>
                     </button>
@@ -442,9 +460,9 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
           {/* Faculty Only (Hidden from parents and students) */}
           {facultyChannels.length > 0 && (
             <div>
-              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#5F6368] dark:text-[#9AA0A6] flex items-center justify-between">
+              <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--fb-text-muted)] flex items-center justify-between">
                 <span>Staff & Faculty</span>
-                <Lock className="w-3 h-3 text-[#80868B]" />
+                <Lock className="w-3 h-3 text-[var(--fb-text-muted)]" />
               </div>
               <div className="space-y-0.5 mt-0.5">
                 {facultyChannels.map(ch => {
@@ -455,15 +473,16 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                       onClick={() => {
                         setLocalActiveChannelId(ch.id);
                         setActiveChatChannelId(ch.id);
+                        setMobileView('chat');
                       }}
                       className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg transition text-left cursor-pointer ${
                         isActive
-                          ? 'bg-[#7C3AED] text-white font-bold shadow-xs'
-                          : 'hover:bg-[#E8EAED] dark:hover:bg-[#282A2C] text-[#3C4043] dark:text-[#C4C7C5]'
+                          ? 'bg-[var(--fb-primary)] text-white font-bold shadow-xs'
+                          : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)]'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
-                        <Lock className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-white' : 'text-[#7C3AED]'}`} />
+                        <Lock className={`w-3.5 h-3.5 flex-shrink-0 ${isActive ? 'text-white' : 'text-[var(--fb-primary)]'}`} />
                         <span className="truncate">{ch.displayName}</span>
                       </div>
                     </button>
@@ -475,15 +494,15 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
         </div>
 
         {/* Current User Active Identity Pill */}
-        <div className="p-3 border-t border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] flex items-center justify-between">
+        <div className="p-2.5 sm:p-3 border-t border-[var(--fb-border)] bg-[var(--fb-bg-surface)] flex items-center justify-between">
           <div className="flex items-center gap-2 truncate">
             <img
               src={currentUser.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100'}
               alt={currentUser.name}
-              className="w-7 h-7 rounded-full object-cover border border-[#DADCE0] dark:border-[#3C4043]"
+              className="w-7 h-7 rounded-full object-cover border border-[var(--fb-border)]"
             />
             <div className="truncate">
-              <div className="font-bold text-xs text-[#202124] dark:text-[#E8EAED] truncate leading-tight">
+              <div className="font-bold text-xs text-[var(--fb-text-primary)] truncate leading-tight">
                 {currentUser.name}
               </div>
               <div className="mt-0.5">
@@ -495,33 +514,44 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
       </div>
 
       {/* 2. MAIN CHAT CANVAS & THREAD */}
-      <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#1E1F20]">
+      <div className={`flex-1 flex-col min-w-0 bg-[var(--fb-bg-surface)] h-full ${mobileView === 'chat' ? 'flex' : 'hidden md:flex'}`}>
         {/* Top Channel Header */}
-        <div className="px-5 py-3.5 border-b border-[#DADCE0] dark:border-[#3C4043] flex items-center justify-between flex-shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Hash className="w-4 h-4 text-[#FFA000]" />
-              <h2 className="font-google-sans font-bold text-base text-[#202124] dark:text-[#E8EAED] truncate">
-                {activeChannel?.displayName || 'Channel'}
-              </h2>
-              <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300/40 select-none">
-                <Shield className="w-2.5 h-2.5 text-emerald-600" />
-                {currentOrg.name} Isolated
-              </span>
-              {activeChannel?.isPrivate && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 flex items-center gap-1">
-                  <Lock className="w-3 h-3" /> Staff Only
+        <div className="px-3 sm:px-5 py-2.5 sm:py-3.5 border-b border-[var(--fb-border)] flex items-center justify-between flex-shrink-0">
+          <div className="flex items-center gap-2 min-w-0">
+            {/* Mobile Back-to-Channels Button */}
+            <button
+              onClick={() => setMobileView('channels')}
+              className="md:hidden flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--fb-bg-app)] hover:bg-[var(--fb-bg-surface-hover)] border border-[var(--fb-border)] text-xs font-semibold text-[var(--fb-text-primary)] transition cursor-pointer flex-shrink-0"
+              title="View Channels"
+            >
+              <ChevronLeft className="w-4 h-4 text-[var(--fb-primary)]" />
+              <span className="font-display">Channels</span>
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Hash className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                <h2 className="font-display font-bold text-sm sm:text-base text-[var(--fb-text-primary)] truncate">
+                  {activeChannel?.displayName || 'Channel'}
+                </h2>
+                <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 select-none">
+                  <Shield className="w-2.5 h-2.5 text-emerald-500" />
+                  {currentOrg.name} Isolated
                 </span>
-              )}
+                {activeChannel?.isPrivate && (
+                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 flex items-center gap-1">
+                    <Lock className="w-3 h-3" /> Staff Only
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[var(--fb-text-secondary)] truncate mt-0.5 hidden xs:block sm:block">
+                {activeChannel?.description}
+              </p>
             </div>
-            <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] truncate mt-0.5">
-              {activeChannel?.description}
-            </p>
           </div>
 
-          {/* Tag Filter Pills */}
+          {/* Desktop Tag Filter Pills */}
           <div className="hidden sm:flex items-center gap-1.5 text-xs">
-            <span className="text-[10px] font-bold text-[#80868B] uppercase tracking-wider mr-1">Filter:</span>
+            <span className="text-[10px] font-bold text-[var(--fb-text-muted)] uppercase tracking-wider mr-1">Filter:</span>
             {[
               { id: 'all', label: 'All' },
               { id: 'doubt', label: '❓ Doubts' },
@@ -533,8 +563,8 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                 onClick={() => setTagFilter(t.id as any)}
                 className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition cursor-pointer ${
                   tagFilter === t.id
-                    ? 'bg-[#202124] dark:bg-[#E8EAED] text-white dark:text-slate-900 shadow-2xs'
-                    : 'bg-[#F1F3F4] dark:bg-[#282A2C] text-[#5F6368] dark:text-[#9AA0A6] hover:bg-[#E8EAED]'
+                    ? 'bg-[var(--fb-text-primary)] text-[var(--fb-text-inverse)] shadow-2xs'
+                    : 'bg-[var(--fb-bg-app)] text-[var(--fb-text-secondary)] hover:bg-black/[0.05] dark:hover:bg-white/[0.08]'
                 }`}
               >
                 {t.label}
@@ -543,45 +573,67 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
           </div>
         </div>
 
+        {/* Mobile Filter Bar */}
+        <div className="flex sm:hidden items-center gap-1 overflow-x-auto no-scrollbar px-3 py-1.5 border-b border-[var(--fb-border-subtle)] bg-[var(--fb-bg-app)] text-xs">
+          <span className="text-[10px] font-bold text-[var(--fb-text-muted)] uppercase tracking-wider mr-1 flex-shrink-0">Filter:</span>
+          {[
+            { id: 'all', label: 'All' },
+            { id: 'doubt', label: '❓ Doubts' },
+            { id: 'homework', label: '📚 Homework' },
+            { id: 'notice', label: '📢 Notices' }
+          ].map(t => (
+            <button
+              key={t.id}
+              onClick={() => setTagFilter(t.id as any)}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition cursor-pointer flex-shrink-0 whitespace-nowrap ${
+                tagFilter === t.id
+                  ? 'bg-[var(--fb-text-primary)] text-[var(--fb-text-inverse)] shadow-2xs'
+                  : 'bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] text-[var(--fb-text-secondary)]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
         {/* Message Feed Stream */}
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-3 sm:p-5 space-y-3 sm:space-y-4">
           {/* Welcome Banner */}
-          <div className="text-center py-4 border-b border-[#DADCE0]/50 dark:border-[#3C4043]/50 mb-2">
-            <div className="inline-flex p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/30 text-[#FFA000] mb-2">
+          <div className="text-center py-3 sm:py-4 border-b border-[var(--fb-border-subtle)] mb-2">
+            <div className="inline-flex p-3 rounded-2xl bg-amber-500/10 text-amber-500 mb-2">
               <Hash className="w-6 h-6 stroke-[2.5]" />
             </div>
-            <h3 className="font-bold text-sm text-[#202124] dark:text-[#E8EAED]">
+            <h3 className="font-display font-bold text-sm text-[var(--fb-text-primary)]">
               Welcome to {activeChannel?.displayName}!
             </h3>
-            <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] max-w-md mx-auto mt-0.5">
+            <p className="text-xs text-[var(--fb-text-secondary)] max-w-md mx-auto mt-0.5">
               This is the official discussion room for {currentOrg.name}. Ask questions, share problem solutions, and collaborate freely.
             </p>
           </div>
 
           {/* Messages */}
           {channelMessages.map(msg => {
-            const isMe = msg.senderId === currentUser.id;
             return (
               <div
                 key={msg.id}
-                className="flex items-start gap-3 group hover:bg-[#F8F9FA] dark:hover:bg-[#242628] p-2.5 rounded-xl transition -mx-2.5"
+                className="flex items-start gap-2.5 sm:gap-3 group hover:bg-[var(--fb-bg-surface-hover)] p-2 sm:p-2.5 rounded-xl transition"
               >
                 {/* Avatar */}
                 <img
                   src={msg.senderAvatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100'}
                   alt={msg.senderName}
-                  className="w-9 h-9 rounded-full object-cover flex-shrink-0 border border-[#DADCE0] dark:border-[#3C4043]"
+                  className="w-8 sm:w-9 h-8 sm:h-9 rounded-full object-cover flex-shrink-0 border border-[var(--fb-border)]"
                 />
 
                 {/* Content */}
                 <div className="flex-1 min-w-0 space-y-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-xs text-[#202124] dark:text-[#E8EAED]">
+                  <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                    <span className="font-bold text-xs text-[var(--fb-text-primary)]">
                       {msg.senderName}
                     </span>
                     {getRoleBadge(msg.senderRole)}
                     {getTagBadge(msg.tag)}
-                    <span className="text-[10px] text-[#80868B]">
+                    <span className="text-[10px] text-[var(--fb-text-muted)]">
                       {msg.createdAt}
                     </span>
                     {msg.pinned && (
@@ -592,7 +644,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                   </div>
 
                   {/* Body */}
-                  <p className="text-xs text-[#3C4043] dark:text-[#E8EAED] leading-relaxed whitespace-pre-wrap break-words">
+                  <p className="text-xs text-[var(--fb-text-primary)] leading-relaxed whitespace-pre-wrap break-words">
                     {msg.content}
                   </p>
 
@@ -604,14 +656,14 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                           <>
                             <FileText className="w-4 h-4 text-rose-500" />
                             <div>
-                              <div className="font-semibold text-xs text-[#202124] dark:text-[#E8EAED]">{att.name}</div>
-                              {att.size && <div className="text-[10px] text-[#80868B]">{att.size}</div>}
+                              <div className="font-semibold text-xs text-[var(--fb-text-primary)]">{att.name}</div>
+                              {att.size && <div className="text-[10px] text-[var(--fb-text-muted)]">{att.size}</div>}
                             </div>
-                            <Download className="w-3.5 h-3.5 text-[#5F6368] ml-2" />
+                            <Download className="w-3.5 h-3.5 text-[var(--fb-text-secondary)] ml-2" />
                           </>
                         );
                         const cardClass =
-                          'flex items-center gap-2 p-2 rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] text-xs hover:border-[#FFA000] transition shadow-2xs';
+                          'flex items-center gap-2 p-2 rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-app)] text-xs hover:border-[var(--fb-primary)] transition shadow-2xs';
 
                         return att.url ? (
                           <a
@@ -648,8 +700,8 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                             onClick={() => addChatReaction(msg.id, emoji)}
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs transition cursor-pointer border ${
                               hasReacted
-                                ? 'bg-amber-100 dark:bg-amber-950/60 border-[#FFA000] text-amber-900 dark:text-amber-200 font-bold'
-                                : 'bg-[#F1F3F4] dark:bg-[#282A2C] border-transparent text-[#5F6368] dark:text-[#9AA0A6] hover:border-[#BDC1C6]'
+                                ? 'bg-amber-500/15 dark:bg-amber-500/20 border-amber-500 text-amber-900 dark:text-amber-200 font-bold'
+                                : 'bg-[var(--fb-bg-app)] border-transparent text-[var(--fb-text-secondary)] hover:border-[var(--fb-border)]'
                             }`}
                           >
                             <span>{emoji}</span>
@@ -664,7 +716,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                         <button
                           key={em}
                           onClick={() => addChatReaction(msg.id, em)}
-                          className="p-1 rounded hover:bg-[#E8EAED] dark:hover:bg-[#303134] text-xs transition cursor-pointer"
+                          className="p-1 rounded hover:bg-black/[0.05] dark:hover:bg-white/[0.08] text-xs transition cursor-pointer"
                           title={`React with ${em}`}
                         >
                           {em}
@@ -680,11 +732,11 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
         </div>
 
         {/* 3. RICH SLACK-GRADE COMPOSER */}
-        <div className="p-3.5 border-t border-[#DADCE0] dark:border-[#3C4043] bg-[#F8F9FA] dark:bg-[#202124]">
+        <div className="p-2.5 sm:p-3.5 border-t border-[var(--fb-border)] bg-[var(--fb-bg-surface)] md:bg-[var(--fb-bg-app)]">
           {/* Tag Selector & Post-as banner */}
-          <div className="flex items-center justify-between mb-2 text-xs">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="text-[10px] font-bold text-[#80868B] uppercase">Tag Message:</span>
+          <div className="flex items-center justify-between mb-2 text-xs gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-full">
+              <span className="text-[10px] font-bold text-[var(--fb-text-muted)] uppercase tracking-wider flex-shrink-0">Tag:</span>
               {[
                 { tag: 'general', label: '💬 General' },
                 { tag: 'doubt', label: '❓ Ask Doubt' },
@@ -695,10 +747,10 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                   key={t.tag}
                   type="button"
                   onClick={() => setSelectedTag(t.tag as any)}
-                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition cursor-pointer ${
+                  className={`px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap transition cursor-pointer flex-shrink-0 ${
                     selectedTag === t.tag
-                      ? 'bg-[#FFA000] text-slate-950 font-bold shadow-2xs'
-                      : 'bg-white dark:bg-[#282A2C] border border-[#DADCE0] dark:border-[#3C4043] text-[#5F6368] dark:text-[#9AA0A6]'
+                      ? 'bg-amber-500 text-slate-950 font-bold shadow-2xs'
+                      : 'bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)]'
                   }`}
                 >
                   {t.label}
@@ -706,23 +758,23 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
               ))}
             </div>
 
-            <span className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] hidden sm:inline">
-              Sending as <strong className="text-[#202124] dark:text-[#E8EAED]">{currentUser.name}</strong>
+            <span className="text-[11px] text-[var(--fb-text-secondary)] hidden sm:inline whitespace-nowrap flex-shrink-0">
+              Sending as <strong className="text-[var(--fb-text-primary)]">{currentUser.name}</strong>
             </span>
           </div>
 
           {/* Attachment Preview Chip */}
           {attachedFile && (
-            <div className="mb-2 flex items-center justify-between p-2 rounded-lg bg-white dark:bg-[#282A2C] border border-[#FFA000] text-xs">
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#FFA000]" />
-                <span className="font-semibold text-[#202124] dark:text-[#E8EAED]">{attachedFile.name}</span>
-                <span className="text-[10px] text-[#80868B]">({attachedFile.size})</span>
+            <div className="mb-2 flex items-center justify-between p-2 rounded-lg bg-[var(--fb-bg-surface)] border border-amber-500 text-xs">
+              <div className="flex items-center gap-2 truncate">
+                <FileText className="w-4 h-4 text-amber-500 flex-shrink-0" />
+                <span className="font-semibold text-[var(--fb-text-primary)] truncate">{attachedFile.name}</span>
+                <span className="text-[10px] text-[var(--fb-text-muted)] flex-shrink-0">({attachedFile.size})</span>
               </div>
               <button
                 type="button"
                 onClick={() => setAttachedFile(null)}
-                className="p-1 hover:bg-[#F1F3F4] dark:hover:bg-[#3C4043] rounded"
+                className="p-1 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] rounded"
               >
                 <X className="w-3.5 h-3.5 text-slate-500" />
               </button>
@@ -730,20 +782,20 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
           )}
 
           {/* Input Box & Toolbar */}
-          <div className="rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] focus-within:ring-2 focus-within:ring-[#FFA000]/40 focus-within:border-[#FFA000] transition">
+          <div className="rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] focus-within:ring-2 focus-within:ring-[var(--fb-primary)]/40 focus-within:border-[var(--fb-primary)] transition">
             <textarea
               ref={inputRef}
               value={messageInput}
               onChange={e => setMessageInput(e.target.value)}
               onKeyDown={handleKeyDown}
               rows={2}
-              placeholder={`Message #${activeChannel?.name || 'channel'}... (Enter to send, Shift+Enter for new line)`}
-              className="w-full p-3 bg-transparent text-xs text-[#202124] dark:text-[#E8EAED] placeholder-[#80868B] focus:outline-none resize-none"
+              placeholder={`Message #${activeChannel?.name || 'channel'}...`}
+              className="w-full p-2.5 sm:p-3 bg-transparent text-xs text-[var(--fb-text-primary)] placeholder-[var(--fb-text-muted)] focus:outline-none resize-none"
             />
 
-            <div className="flex items-center justify-between px-3 py-2 border-t border-[#DADCE0]/50 dark:border-[#3C4043]/50">
+            <div className="flex items-center justify-between px-2.5 sm:px-3 py-1.5 sm:py-2 border-t border-[var(--fb-border-subtle)]">
               <div className="flex items-center gap-1.5 relative">
-                {/* Real file attachment — opens a picker and uploads to Cloud Storage */}
+                {/* Real file attachment */}
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -755,24 +807,24 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={isUploadingFile || !activeChannel}
-                  className="p-1.5 rounded-lg text-[#5F6368] dark:text-[#9AA0A6] hover:bg-[#F1F3F4] dark:hover:bg-[#282A2C] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="p-1.5 rounded-lg text-[var(--fb-text-secondary)] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   title={isUploadingFile ? 'Uploading…' : 'Attach a file (PDF, image or document)'}
                 >
-                  <Paperclip className={`w-4 h-4 ${isUploadingFile ? 'animate-pulse' : ''}`} />
+                  <Paperclip className={`w-4 h-4 ${isUploadingFile ? 'animate-pulse text-[var(--fb-primary)]' : ''}`} />
                 </button>
 
                 {/* Emoji Bar Dropdown */}
                 <button
                   type="button"
                   onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-                  className="p-1.5 rounded-lg text-[#5F6368] dark:text-[#9AA0A6] hover:bg-[#F1F3F4] dark:hover:bg-[#282A2C] transition cursor-pointer"
+                  className="p-1.5 rounded-lg text-[var(--fb-text-secondary)] hover:bg-black/[0.05] dark:hover:bg-white/[0.08] transition cursor-pointer"
                   title="Add Emoji"
                 >
                   <Smile className="w-4 h-4" />
                 </button>
 
                 {showEmojiPicker && (
-                  <div className="absolute bottom-10 left-0 bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] rounded-xl p-2 shadow-xl flex gap-1 z-20">
+                  <div className="absolute bottom-10 left-0 bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] rounded-xl p-2 shadow-xl flex gap-1 z-20">
                     {quickEmojis.map(em => (
                       <button
                         key={em}
@@ -781,7 +833,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                           setMessageInput(prev => prev + em);
                           setShowEmojiPicker(false);
                         }}
-                        className="p-1.5 hover:bg-[#F1F3F4] dark:hover:bg-[#282A2C] rounded text-base"
+                        className="p-1.5 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] rounded text-base"
                       >
                         {em}
                       </button>
@@ -796,8 +848,8 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                 disabled={!messageInput.trim() && !attachedFile}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs transition cursor-pointer ${
                   messageInput.trim() || attachedFile
-                    ? 'bg-[#188038] text-white hover:bg-[#137333] shadow-xs'
-                    : 'bg-[#F1F3F4] dark:bg-[#282A2C] text-[#80868B] cursor-not-allowed'
+                    ? 'bg-[var(--fb-primary)] text-white hover:bg-[var(--fb-primary-hover)] shadow-xs'
+                    : 'bg-black/[0.04] dark:bg-white/[0.06] text-[var(--fb-text-muted)] cursor-not-allowed'
                 }`}
               >
                 <span>Send</span>
@@ -811,17 +863,17 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
       {/* 4. CREATE CHANNEL MODAL */}
       {showNewChannelModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white dark:bg-[#1E1F20] w-full max-w-md rounded-2xl shadow-2xl border border-[#DADCE0] dark:border-[#3C4043] p-6 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between pb-3 border-b border-[#DADCE0] dark:border-[#3C4043]">
+          <div className="bg-[var(--fb-bg-surface)] w-full max-w-md rounded-2xl shadow-2xl border border-[var(--fb-border)] p-5 sm:p-6 animate-in fade-in zoom-in-95">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--fb-border)]">
               <div className="flex items-center gap-2">
-                <Hash className="w-5 h-5 text-[#FFA000]" />
-                <h3 className="font-bold text-sm text-[#202124] dark:text-[#E8EAED]">
+                <Hash className="w-5 h-5 text-amber-500" />
+                <h3 className="font-display font-bold text-sm sm:text-base text-[var(--fb-text-primary)]">
                   Create Channel
                 </h3>
               </div>
               <button
                 onClick={() => setShowNewChannelModal(false)}
-                className="p-1 hover:bg-[#F1F3F4] dark:hover:bg-[#282A2C] rounded-lg text-slate-500"
+                className="p-1 hover:bg-black/[0.05] dark:hover:bg-white/[0.08] rounded-lg text-slate-500"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -829,7 +881,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
 
             <form onSubmit={handleCreateChannelSubmit} className="space-y-4 mt-4 text-xs">
               <div>
-                <label className="block font-semibold text-[#202124] dark:text-[#E8EAED] mb-1">
+                <label className="block font-semibold text-[var(--fb-text-primary)] mb-1">
                   Channel Title *
                 </label>
                 <input
@@ -838,34 +890,34 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                   value={newChannelDisplayName}
                   onChange={e => setNewChannelDisplayName(e.target.value)}
                   placeholder="e.g. Class 12 JEE Physics Doubts"
-                  className="w-full px-3 py-2 rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] focus:ring-2 focus:ring-[#FFA000]"
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] focus:ring-2 focus:ring-[var(--fb-primary)]"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-[#202124] dark:text-[#E8EAED] mb-1">
+                <label className="block font-semibold text-[var(--fb-text-primary)] mb-1">
                   Channel Slug
                 </label>
-                <div className="flex items-center rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-[#F8F9FA] dark:bg-[#282A2C] px-3 py-2">
-                  <span className="text-[#80868B] mr-1">#</span>
+                <div className="flex items-center rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-app)] px-3 py-2">
+                  <span className="text-[var(--fb-text-muted)] mr-1">#</span>
                   <input
                     type="text"
                     value={newChannelName}
                     onChange={e => setNewChannelName(e.target.value)}
                     placeholder="c12-jee-physics"
-                    className="w-full bg-transparent text-[#202124] dark:text-[#E8EAED] focus:outline-none"
+                    className="w-full bg-transparent text-[var(--fb-text-primary)] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-[#202124] dark:text-[#E8EAED] mb-1">
+                <label className="block font-semibold text-[var(--fb-text-primary)] mb-1">
                   Channel Category
                 </label>
                 <select
                   value={newChannelType}
                   onChange={e => setNewChannelType(e.target.value as any)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] focus:ring-2 focus:ring-[#FFA000]"
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] focus:ring-2 focus:ring-[var(--fb-primary)]"
                 >
                   <option value="batch">Batch / Class Doubts</option>
                   <option value="direct">Parent-Teacher Desk</option>
@@ -875,7 +927,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-[#202124] dark:text-[#E8EAED] mb-1">
+                <label className="block font-semibold text-[var(--fb-text-primary)] mb-1">
                   Description / Topic
                 </label>
                 <input
@@ -883,7 +935,7 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                   value={newChannelDesc}
                   onChange={e => setNewChannelDesc(e.target.value)}
                   placeholder="Daily doubt clearing, problem solving and tests discussion"
-                  className="w-full px-3 py-2 rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] focus:ring-2 focus:ring-[#FFA000]"
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] focus:ring-2 focus:ring-[var(--fb-primary)]"
                 />
               </div>
 
@@ -893,14 +945,14 @@ export const InstituteMessenger: React.FC<InstituteMessengerProps> = ({
                   id="privChannel"
                   checked={newChannelPrivate}
                   onChange={e => setNewChannelPrivate(e.target.checked)}
-                  className="rounded border-[#DADCE0] text-[#FFA000] focus:ring-[#FFA000]"
+                  className="rounded border-[var(--fb-border)] text-[var(--fb-primary)] focus:ring-[var(--fb-primary)]"
                 />
-                <label htmlFor="privChannel" className="text-xs text-[#202124] dark:text-[#E8EAED] font-medium cursor-pointer">
+                <label htmlFor="privChannel" className="text-xs text-[var(--fb-text-primary)] font-medium cursor-pointer">
                   Private Channel (Only Faculty and Admins can view)
                 </label>
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#DADCE0] dark:border-[#3C4043]">
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--fb-border)]">
                 <ConsoleButton
                   variant="secondary"
                   size="sm"

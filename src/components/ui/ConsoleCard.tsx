@@ -45,7 +45,7 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
             )}
             <div className="min-w-0">
               {typeof title === 'string' ? (
-                <h3 className="truncate text-sm font-semibold text-[var(--fb-text-primary)]">{title}</h3>
+                <h3 className="truncate text-sm font-semibold font-display tracking-tight text-[var(--fb-text-primary)]">{title}</h3>
               ) : (
                 title
               )}

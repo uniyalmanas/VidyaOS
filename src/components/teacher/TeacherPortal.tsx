@@ -500,7 +500,7 @@ export const TeacherPortal: React.FC = () => {
             <div className="bg-white dark:bg-[#1C1C1E] border border-black/[0.08] dark:border-white/[0.08] rounded-2xl p-4 shadow-2xs">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-[#86868B] uppercase tracking-wider font-apple-text">Coursework Posted</span>
-                <div className="w-7 h-7 rounded-lg bg-purple-500/10 text-[#AF52DE] dark:text-[#BF5AF2] flex items-center justify-center">
+                <div className="w-7 h-7 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 flex items-center justify-center">
                   <Check className="w-3.5 h-3.5" />
                 </div>
               </div>
@@ -626,15 +626,15 @@ export const TeacherPortal: React.FC = () => {
                   setActiveTab('discussions');
                   navigate('/teacher/discussions');
                 }}
-                className="group p-5 bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] hover:border-purple-600 rounded-2xl shadow-2xs hover:shadow-md transition cursor-pointer flex flex-col justify-between"
+                className="group p-5 bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] hover:border-[var(--fb-primary)] rounded-2xl shadow-2xs hover:shadow-md transition cursor-pointer flex flex-col justify-between"
               >
                 <div className="flex items-start justify-between">
                   <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 flex items-center justify-center group-hover:scale-105 transition">
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center group-hover:scale-105 transition">
                       <MessageSquare className="w-5 h-5" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-sm text-[#202124] dark:text-[#E8EAED] group-hover:text-purple-600 transition">
+                      <h3 className="font-bold text-sm text-[#202124] dark:text-[#E8EAED] group-hover:text-[var(--fb-primary)] transition">
                         VidyaChat (Doubt Resolution)
                       </h3>
                       <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
@@ -642,7 +642,7 @@ export const TeacherPortal: React.FC = () => {
                       </p>
                     </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-purple-600 group-hover:translate-x-1 transition" />
+                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[var(--fb-primary)] group-hover:translate-x-1 transition" />
                 </div>
                 <div className="mt-4 pt-3 border-t border-[#DADCE0] dark:border-[#3C4043] flex items-center justify-between text-[11px] text-purple-600 font-semibold">
                   <span>Enter VidyaChat Channels</span>

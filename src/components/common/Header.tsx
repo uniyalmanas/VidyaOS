@@ -478,7 +478,7 @@ export const Header: React.FC<HeaderProps> = ({
             {resolvedTheme === 'dark' ? (
               <Sun className="w-4 h-4 text-[#FFA000]" />
             ) : (
-              <Moon className="w-4 h-4 text-[#0071E3]" />
+              <Moon className="w-4 h-4 text-[var(--fb-primary)]" />
             )}
           </motion.button>
 
@@ -524,7 +524,7 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <div className="flex items-center justify-between pb-2 border-b border-black/[0.06] dark:border-white/[0.08]">
                   <span className="text-xs font-bold text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text">Notifications</span>
-                  <span className="text-[10px] text-[#0071E3] dark:text-[#2997FF] font-semibold cursor-pointer hover:underline">
+                  <span className="text-[10px] text-[var(--fb-primary)] font-semibold cursor-pointer hover:underline">
                     Mark all read
                   </span>
                 </div>

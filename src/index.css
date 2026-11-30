@@ -6,44 +6,45 @@
   :root {
     color-scheme: light;
     /* ============================================================
-       VidyaOS Brand System — Indigo primary + Saffron accent
+       VidyaOS Brand System — Refined Blue + Warm Sunlit Amber
        ============================================================ */
-    --fb-primary: #4F46E5;
-    --fb-primary-hover: #4338CA;
-    --fb-primary-active: #3730A3;
-    --fb-primary-subtle: rgba(79, 70, 229, 0.09);
-    --fb-primary-border: rgba(79, 70, 229, 0.24);
-    --fb-primary-text: #111827;
+    --fb-primary: #2563EB;
+    --fb-primary-hover: #1D4ED8;
+    --fb-primary-active: #1E40AF;
+    --fb-primary-subtle: rgba(37, 99, 235, 0.08);
+    --fb-primary-border: rgba(37, 99, 235, 0.22);
+    --fb-primary-text: #0F172A;
+    --fb-primary-light: #3B82F6;
 
-    --fb-blue: #4F46E5;
-    --fb-blue-hover: #4338CA;
-    --fb-blue-subtle: rgba(79, 70, 229, 0.09);
-    --apple-blue: #4F46E5;
-    --apple-blue-hover: #4338CA;
+    --fb-blue: #2563EB;
+    --fb-blue-hover: #1D4ED8;
+    --fb-blue-subtle: rgba(37, 99, 235, 0.08);
+    --apple-blue: #2563EB;
+    --apple-blue-hover: #1D4ED8;
 
-    /* Saffron accent — warm secondary highlight (CTAs, badges, highlights) */
-    --fb-accent: #EA580C;
-    --fb-accent-hover: #C2410C;
-    --fb-accent-subtle: rgba(234, 88, 12, 0.10);
-    --fb-accent-border: rgba(234, 88, 12, 0.26);
+    /* Saffron & Amber accent — warm education highlight (CTAs, fee tags, badges) */
+    --fb-accent: #F59E0B;
+    --fb-accent-hover: #D97706;
+    --fb-accent-subtle: rgba(245, 158, 11, 0.10);
+    --fb-accent-border: rgba(245, 158, 11, 0.28);
     --fb-saffron: #FF9933;
-    --fb-accent-text: #9A3412;
+    --fb-accent-text: #B45309;
 
-    /* VidyaOS application surfaces — neutral, high-clarity SaaS palette */
-    --fb-bg-app: #F7F8FA;
+    /* VidyaOS application surfaces — organic, warm porcelain/chalk canvas (ZERO blue tint) */
+    --fb-bg-app: #FAFAF9;
     --fb-bg-surface: #FFFFFF;
-    --fb-bg-surface-hover: rgba(17, 24, 39, 0.035);
-    --fb-bg-surface-active: rgba(17, 24, 39, 0.07);
+    --fb-bg-surface-hover: rgba(15, 23, 42, 0.035);
+    --fb-bg-surface-active: rgba(15, 23, 42, 0.07);
 
-    /* VidyaOS hairline borders */
-    --fb-border: rgba(17, 24, 39, 0.10);
-    --fb-border-subtle: rgba(17, 24, 39, 0.06);
-    --fb-border-strong: rgba(17, 24, 39, 0.18);
+    /* VidyaOS crisp warm hairline borders */
+    --fb-border: rgba(15, 23, 42, 0.08);
+    --fb-border-subtle: rgba(15, 23, 42, 0.04);
+    --fb-border-strong: rgba(15, 23, 42, 0.16);
 
     /* VidyaOS typography hierarchy */
-    --fb-text-primary: #111827;
-    --fb-text-secondary: #6B7280;
-    --fb-text-muted: #9CA3AF;
+    --fb-text-primary: #0F172A;
+    --fb-text-secondary: #64748B;
+    --fb-text-muted: #94A3B8;
     --fb-text-inverse: #FFFFFF;
 
     /* Shared layout + component scale */
@@ -52,32 +53,32 @@
     --ui-page-padding: 24px;
     --ui-section-gap: 20px;
     --ui-card-padding: 16px;
-    --ui-radius-card: 12px;
-    --ui-radius-control: 8px;
+    --ui-radius-card: 14px;
+    --ui-radius-control: 10px;
     --ui-control-height: 40px;
     --ui-row-height: 64px;
 
-    /* Apple iOS Semantic Status */
-    --fb-status-success: #34C759;
-    --fb-status-success-bg: rgba(52, 199, 89, 0.12);
-    --fb-status-success-border: rgba(52, 199, 89, 0.25);
-    --fb-status-warning: #B7791F;
-    --fb-status-warning-bg: rgba(183, 121, 31, 0.12);
-    --fb-status-warning-border: rgba(183, 121, 31, 0.24);
-    --fb-status-error: #FF3B30;
-    --fb-status-error-bg: rgba(255, 59, 48, 0.12);
-    --fb-status-error-border: rgba(255, 59, 48, 0.25);
-    --fb-status-info: #5E5E63;
-    --fb-status-info-bg: rgba(60, 60, 67, 0.08);
-    --fb-status-info-border: rgba(60, 60, 67, 0.18);
+    /* Semantic Status */
+    --fb-status-success: #10B981;
+    --fb-status-success-bg: rgba(16, 185, 129, 0.12);
+    --fb-status-success-border: rgba(16, 185, 129, 0.25);
+    --fb-status-warning: #F59E0B;
+    --fb-status-warning-bg: rgba(245, 158, 11, 0.12);
+    --fb-status-warning-border: rgba(245, 158, 11, 0.25);
+    --fb-status-error: #EF4444;
+    --fb-status-error-bg: rgba(239, 68, 68, 0.12);
+    --fb-status-error-border: rgba(239, 68, 68, 0.25);
+    --fb-status-info: #64748B;
+    --fb-status-info-bg: rgba(100, 116, 139, 0.08);
+    --fb-status-info-border: rgba(100, 116, 139, 0.18);
 
     /* Restrained, production-grade elevation */
-    --fb-shadow-xs: 0 1px 2px 0 rgba(17, 24, 39, 0.04);
-    --fb-shadow-sm: 0 1px 3px 0 rgba(17, 24, 39, 0.06);
-    --fb-shadow-md: 0 4px 12px -2px rgba(17, 24, 39, 0.08);
-    --fb-shadow-lg: 0 12px 28px -8px rgba(17, 24, 39, 0.14);
-    --fb-glow-primary: 0 4px 20px -4px rgba(79, 70, 229, 0.45);
-    --fb-glow-accent: 0 4px 20px -4px rgba(234, 88, 12, 0.40);
+    --fb-shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+    --fb-shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+    --fb-shadow-md: 0 4px 14px -2px rgba(15, 23, 42, 0.08), 0 2px 6px -2px rgba(15, 23, 42, 0.04);
+    --fb-shadow-lg: 0 12px 30px -8px rgba(15, 23, 42, 0.12);
+    --fb-glow-primary: 0 4px 20px -4px rgba(91, 77, 245, 0.40);
+    --fb-glow-accent: 0 4px 20px -4px rgba(245, 158, 11, 0.35);
 
     /* Motion tokens — consistent easing & durations across the app */
     --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
@@ -100,8 +101,8 @@
     min-height: 100vh;
     background: var(--fb-bg-app);
     color: var(--fb-text-primary);
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    letter-spacing: -0.01em;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -0.015em;
     -webkit-tap-highlight-color: transparent;
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }
@@ -117,67 +118,68 @@
 
   .dark {
     color-scheme: dark;
-    --fb-primary: #818CF8;
-    --fb-primary-hover: #A5B4FC;
-    --fb-primary-active: #C7D2FE;
-    --fb-primary-subtle: rgba(129, 140, 248, 0.16);
-    --fb-primary-border: rgba(129, 140, 248, 0.34);
-    --fb-primary-text: #F5F5F7;
+    --fb-primary: #3B82F6;
+    --fb-primary-hover: #60A5FA;
+    --fb-primary-active: #93C5FD;
+    --fb-primary-subtle: rgba(59, 130, 246, 0.12);
+    --fb-primary-border: rgba(59, 130, 246, 0.28);
+    --fb-primary-text: #F8FAFC;
+    --fb-primary-light: #60A5FA;
 
-    --fb-blue: #818CF8;
-    --fb-blue-hover: #A5B4FC;
-    --fb-blue-subtle: rgba(129, 140, 248, 0.16);
-    --apple-blue: #818CF8;
-    --apple-blue-hover: #A5B4FC;
+    --fb-blue: #3B82F6;
+    --fb-blue-hover: #60A5FA;
+    --fb-blue-subtle: rgba(59, 130, 246, 0.12);
+    --apple-blue: #3B82F6;
+    --apple-blue-hover: #60A5FA;
 
-    --fb-accent: #FB923C;
-    --fb-accent-hover: #FDBA74;
-    --fb-accent-subtle: rgba(251, 146, 60, 0.16);
-    --fb-accent-border: rgba(251, 146, 60, 0.34);
-    --fb-saffron: #FFB25C;
-    --fb-accent-text: #FDBA74;
+    --fb-accent: #FBBF24;
+    --fb-accent-hover: #FCD34D;
+    --fb-accent-subtle: rgba(251, 191, 36, 0.16);
+    --fb-accent-border: rgba(251, 191, 36, 0.34);
+    --fb-saffron: #FBBF24;
+    --fb-accent-text: #FDE68A;
 
-    /* Simple, mature dark surfaces (subtle indigo cast) */
-    --fb-bg-app: #111116;
-    --fb-bg-surface: #1B1B22;
-    --fb-bg-surface-hover: #2A2A33;
-    --fb-bg-surface-active: #383844;
+    /* Clean, true neutral dark surfaces (zero purple or indigo cast) */
+    --fb-bg-app: #0A0A0C;
+    --fb-bg-surface: #141417;
+    --fb-bg-surface-hover: #1E1E22;
+    --fb-bg-surface-active: #28282D;
 
     --fb-border: rgba(255, 255, 255, 0.08);
-    --fb-border-subtle: rgba(255, 255, 255, 0.05);
-    --fb-border-strong: rgba(255, 255, 255, 0.12);
+    --fb-border-subtle: rgba(255, 255, 255, 0.04);
+    --fb-border-strong: rgba(255, 255, 255, 0.14);
 
-    --fb-text-primary: #F5F5F7;
-    --fb-text-secondary: #A8ACB4;
-    --fb-text-muted: #7D838D;
+    --fb-text-primary: #F8FAFC;
+    --fb-text-secondary: #94A3B8;
+    --fb-text-muted: #64748B;
     --fb-text-inverse: #000000;
 
-    --fb-status-success: #30D158;
-    --fb-status-success-bg: rgba(48, 209, 88, 0.16);
-    --fb-status-success-border: rgba(48, 209, 88, 0.3);
-    --fb-status-warning: #E5B15B;
-    --fb-status-warning-bg: rgba(229, 177, 91, 0.14);
-    --fb-status-warning-border: rgba(229, 177, 91, 0.28);
-    --fb-status-error: #FF453A;
-    --fb-status-error-bg: rgba(255, 69, 58, 0.16);
-    --fb-status-error-border: rgba(255, 69, 58, 0.3);
-    --fb-status-info: #D1D1D6;
-    --fb-status-info-bg: rgba(209, 209, 214, 0.12);
-    --fb-status-info-border: rgba(209, 209, 214, 0.24);
+    --fb-status-success: #34D399;
+    --fb-status-success-bg: rgba(52, 211, 153, 0.16);
+    --fb-status-success-border: rgba(52, 211, 153, 0.3);
+    --fb-status-warning: #FBBF24;
+    --fb-status-warning-bg: rgba(251, 191, 36, 0.14);
+    --fb-status-warning-border: rgba(251, 191, 36, 0.28);
+    --fb-status-error: #F87171;
+    --fb-status-error-bg: rgba(248, 113, 113, 0.16);
+    --fb-status-error-border: rgba(248, 113, 113, 0.3);
+    --fb-status-info: #94A3B8;
+    --fb-status-info-bg: rgba(148, 163, 184, 0.12);
+    --fb-status-info-border: rgba(148, 163, 184, 0.24);
 
     --fb-shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.45);
     --fb-shadow-sm: 0 4px 12px 0 rgba(0, 0, 0, 0.55);
     --fb-shadow-md: 0 8px 24px 0 rgba(0, 0, 0, 0.6);
     --fb-shadow-lg: 0 16px 48px -12px rgba(0, 0, 0, 0.75);
-    --fb-glow-primary: 0 4px 24px -4px rgba(129, 140, 248, 0.5);
-    --fb-glow-accent: 0 4px 24px -4px rgba(251, 146, 60, 0.42);
+    --fb-glow-primary: 0 4px 20px -4px rgba(59, 130, 246, 0.35);
+    --fb-glow-accent: 0 4px 24px -4px rgba(251, 191, 36, 0.42);
   }
 
   .dark,
   .dark body,
   body[data-theme="dark"],
   html[data-theme="dark"] {
-    background-color: #111116 !important;
+    background-color: #0A0A0C !important;
     background-image: none !important;
     color: var(--fb-text-primary);
   }
@@ -192,27 +194,30 @@
 }
 
 @layer utilities {
-  /* Consistent product typography — Inter first, native fallbacks after */
-  .font-apple-display {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  /* Distinctive product typography — Plus Jakarta Sans & Outfit */
+  .font-apple-display,
+  .font-display {
+    font-family: "Outfit", "Plus Jakarta Sans", sans-serif;
     letter-spacing: -0.025em;
   }
-  .font-apple-text {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    letter-spacing: -0.01em;
+  .font-apple-text,
+  .font-sans,
+  .font-body {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    letter-spacing: -0.015em;
   }
   .font-google-sans {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   }
   .font-inter {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   }
   .font-mono-code {
     font-family: 'JetBrains Mono', monospace;
   }
-  /* Funky display face for marketing/landing punch (Bricolage Grotesque) */
+  /* Punchy display face for highlights (Outfit) */
   .font-funky {
-    font-family: 'Bricolage Grotesque', -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro", "Inter", system-ui, sans-serif;
+    font-family: 'Outfit', "Plus Jakarta Sans", sans-serif;
     letter-spacing: -0.02em;
   }
 
@@ -842,7 +847,7 @@
     background-size: 22px 22px;
   }
   .dark .bg-dot-grid {
-    background-image: radial-gradient(circle, rgba(165, 180, 252, 0.16) 1px, transparent 1px);
+    background-image: radial-gradient(circle, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
   }
 
   /* Tabular count-up / number flip helper */

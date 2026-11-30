@@ -58,18 +58,22 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   return (
     <Component
       onClick={onClick}
-      className={`group flex h-full flex-col rounded-[var(--ui-radius-card)] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] p-4 text-left transition-[border-color,box-shadow] duration-150 ${
+      className={`group flex h-full flex-col rounded-[var(--ui-radius-card)] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] p-4 text-left transition-all duration-200 shadow-xs ${
         onClick
-          ? 'cursor-pointer hover:border-[var(--fb-primary-border)] hover:shadow-[var(--fb-shadow-sm)]'
+          ? 'cursor-pointer hover:border-[var(--fb-primary-border)] hover:shadow-md hover:-translate-y-0.5'
           : ''
       } ${className}`}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="truncate text-xs font-medium text-[var(--fb-text-secondary)]">{label}</span>
+        <span className="truncate text-xs font-semibold text-[var(--fb-text-secondary)]">{label}</span>
         {icon ? (
           <span
-            className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg"
-            style={{ backgroundColor: `${accentColor}14`, color: accentColor }}
+            className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105"
+            style={{
+              backgroundColor: `${accentColor}18`,
+              color: accentColor,
+              boxShadow: `0 2px 8px -2px ${accentColor}40`
+            }}
           >
             {icon}
           </span>
@@ -78,7 +82,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
         ) : null}
       </div>
 
-      <div className="mt-3 text-2xl font-semibold tracking-[-0.04em] text-[var(--fb-text-primary)] tabular-nums">
+      <div className="mt-3 text-2xl font-bold font-display tracking-tight text-[var(--fb-text-primary)] tabular-nums">
         {countable ? (
           <CountUp
             value={countable.amount}

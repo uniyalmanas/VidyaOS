@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -25,6 +25,7 @@ import {
   FolderOpen,
   ShieldCheck,
   ShieldAlert,
+  AlertCircle,
   BarChart3,
   FileSpreadsheet,
   HeartHandshake,
@@ -243,7 +244,15 @@ export const AdminDashboard: React.FC = () => {
   // Search & Filter states
   const [studentSearch, setStudentSearch] = useState<string>('');
   const [selectedBatchFilter, setSelectedBatchFilter] = useState<string>('all');
+  const [studentStatusFilter, setStudentStatusFilter] = useState<'all' | 'due' | 'low_attendance'>('all');
+  const [selectedGradeFilter, setSelectedGradeFilter] = useState<string>('all');
   const [invoiceSearch, setInvoiceSearch] = useState<string>('');
+  const [invoiceStatusFilter, setInvoiceStatusFilter] = useState<'all' | 'pending' | 'overdue' | 'paid' | 'verification'>('all');
+  const [teacherSearch, setTeacherSearch] = useState<string>('');
+  const [teacherSubjectFilter, setTeacherSubjectFilter] = useState<string>('all');
+  const [batchSearch, setBatchSearch] = useState<string>('');
+  const [batchGradeFilter, setBatchGradeFilter] = useState<string>('all');
+  const [attSearch, setAttSearch] = useState<string>('');
 
   // Modals state
   const [editingPerson, setEditingPerson] = useState<User | null>(null);
@@ -672,28 +681,213 @@ export const AdminDashboard: React.FC = () => {
     [auditLogs, currentOrg.id]
   );
 
-  // Filtered Students
-  const filteredStudents = students.filter(s => {
-    const matchesSearch = s.name.toLowerCase().includes(studentSearch.toLowerCase()) ||
-      s.enrollmentNo.toLowerCase().includes(studentSearch.toLowerCase()) ||
-      s.phone.includes(studentSearch);
-    const matchesBatch = selectedBatchFilter === 'all' || s.batchIds.includes(selectedBatchFilter);
-    return matchesSearch && matchesBatch;
-  });
+  const getStudentDueAmount = useCallback((studentId: string): number => {
+    return invoices
+      .filter(inv => inv.studentId === studentId && inv.status !== 'paid')
+      .reduce((sum, inv) => sum + Math.max(0, (inv.netAmount ?? 0) - (inv.paidAmount ?? 0)), 0);
+  }, [invoices]);
+
+  const getStudentAttendanceRate = useCallback((studentId: string): number | null => {
+    const sAtt = attendanceRecords.filter(a => a.studentId === studentId);
+    if (sAtt.length === 0) return null;
+    const pCount = sAtt.filter(a => a.status === 'present' || a.status === 'late').length;
+    return Math.round((pCount / sAtt.length) * 100);
+  }, [attendanceRecords]);
+
+  const availableClassGrades = useMemo(() => {
+    const grades = new Set<string>();
+    students.forEach(s => {
+      if (s.classGrade) grades.add(s.classGrade);
+    });
+    return Array.from(grades).sort();
+  }, [students]);
+
+  // Filtered Students with Grade & Status filtering
+  const filteredStudents = useMemo(() => {
+    const query = studentSearch.trim().toLowerCase();
+    return students.filter(s => {
+      const matchesSearch = !query ||
+        s.name.toLowerCase().includes(query) ||
+        s.enrollmentNo.toLowerCase().includes(query) ||
+        s.phone.includes(query) ||
+        (s.rollNo && s.rollNo.toLowerCase().includes(query));
+      const matchesBatch = selectedBatchFilter === 'all' || s.batchIds.includes(selectedBatchFilter);
+      const matchesGrade = selectedGradeFilter === 'all' || s.classGrade === selectedGradeFilter;
+      
+      let matchesStatus = true;
+      if (studentStatusFilter === 'due') {
+        matchesStatus = getStudentDueAmount(s.id) > 0;
+      } else if (studentStatusFilter === 'low_attendance') {
+        const rate = getStudentAttendanceRate(s.id);
+        matchesStatus = rate !== null && rate < 75;
+      }
+      return matchesSearch && matchesBatch && matchesGrade && matchesStatus;
+    });
+  }, [students, studentSearch, selectedBatchFilter, selectedGradeFilter, studentStatusFilter, getStudentDueAmount, getStudentAttendanceRate]);
 
   const filteredInvoices = useMemo(() => {
     const query = invoiceSearch.trim().toLowerCase();
-    if (!query) return invoices;
     return invoices.filter(invoice => {
       const student = students.find(s => s.id === invoice.studentId);
-      return (
+      const matchesQuery = !query ||
         invoice.invoiceNo.toLowerCase().includes(query) ||
         invoice.monthYear.toLowerCase().includes(query) ||
         (student?.name.toLowerCase().includes(query) ?? false) ||
-        (student?.rollNo.toLowerCase().includes(query) ?? false)
+        (student?.rollNo && student.rollNo.toLowerCase().includes(query));
+      
+      let matchesStatus = true;
+      const dueDate = nextPaymentDueDate(invoice);
+      const isOverdue = invoice.status !== 'paid' && dueDate < todayStr;
+      const reportedPending = pendingPaymentSubmissions.some(
+        sub => sub.invoiceId === invoice.id && sub.status === 'pending_verification'
       );
+      
+      if (invoiceStatusFilter === 'pending') {
+        matchesStatus = invoice.status === 'pending' || invoice.status === 'partially_paid';
+      } else if (invoiceStatusFilter === 'overdue') {
+        matchesStatus = isOverdue || invoice.status === 'overdue';
+      } else if (invoiceStatusFilter === 'paid') {
+        matchesStatus = invoice.status === 'paid';
+      } else if (invoiceStatusFilter === 'verification') {
+        matchesStatus = reportedPending;
+      }
+      return matchesQuery && matchesStatus;
     });
-  }, [invoices, invoiceSearch, students]);
+  }, [invoices, invoiceSearch, invoiceStatusFilter, students, todayStr, pendingPaymentSubmissions]);
+
+  const overdueInvoices = useMemo(() => {
+    return invoices.filter(inv => {
+      if (inv.status === 'paid') return false;
+      const due = nextPaymentDueDate(inv);
+      const balance = (inv.netAmount ?? 0) - (inv.paidAmount ?? 0);
+      return balance > 0 && (inv.status === 'overdue' || (due && due < todayStr));
+    });
+  }, [invoices, todayStr]);
+
+  const getDaysOverdue = useCallback((dueDate: string): number => {
+    if (!dueDate || dueDate >= todayStr) return 0;
+    const diff = new Date(todayStr).getTime() - new Date(dueDate).getTime();
+    return Math.max(1, Math.floor(diff / (1000 * 60 * 60 * 24)));
+  }, [todayStr]);
+
+  // Faculty filtering & stats
+  const availableTeacherSubjects = useMemo(() => {
+    const set = new Set<string>();
+    teachers.forEach(t => {
+      t.subjects?.forEach(s => {
+        const clean = s?.trim();
+        if (clean) set.add(clean);
+      });
+    });
+    return Array.from(set).sort();
+  }, [teachers]);
+
+  const filteredTeachers = useMemo(() => {
+    return teachers.filter(t => {
+      const q = teacherSearch.trim().toLowerCase();
+      const matchesSearch = !q ||
+        t.name.toLowerCase().includes(q) ||
+        (t.phone && t.phone.toLowerCase().includes(q)) ||
+        (t.email && t.email.toLowerCase().includes(q)) ||
+        (t.qualification && t.qualification.toLowerCase().includes(q)) ||
+        t.subjects?.some(s => s.toLowerCase().includes(q));
+
+      const matchesSubject = teacherSubjectFilter === 'all' ||
+        t.subjects?.some(s => s.toLowerCase() === teacherSubjectFilter.toLowerCase());
+
+      return matchesSearch && matchesSubject;
+    });
+  }, [teachers, teacherSearch, teacherSubjectFilter]);
+
+  const teacherAssignedBatchCount = useMemo(() => {
+    const set = new Set<string>();
+    teachers.forEach(t => {
+      (t.assignedBatchIds || []).forEach(bId => {
+        if (bId) set.add(bId);
+      });
+    });
+    return set.size;
+  }, [teachers]);
+
+  // Batch filtering & capacity metrics
+  const availableBatchGrades = useMemo(() => {
+    const set = new Set<string>();
+    batches.forEach(b => {
+      const g = b.classGrade?.trim();
+      if (g) set.add(g);
+    });
+    return Array.from(set).sort();
+  }, [batches]);
+
+  const filteredBatches = useMemo(() => {
+    return batches.filter(b => {
+      const q = batchSearch.trim().toLowerCase();
+      const matchesSearch = !q ||
+        b.name.toLowerCase().includes(q) ||
+        b.subject.toLowerCase().includes(q) ||
+        (b.classroom && b.classroom.toLowerCase().includes(q));
+      const matchesGrade = batchGradeFilter === 'all' ||
+        b.classGrade?.toLowerCase() === batchGradeFilter.toLowerCase();
+      return matchesSearch && matchesGrade;
+    });
+  }, [batches, batchSearch, batchGradeFilter]);
+
+  const batchTotalEnrolled = useMemo(() => {
+    return batches.reduce((sum, b) => sum + (b.studentIds?.length || 0), 0);
+  }, [batches]);
+
+  const batchTotalCapacity = useMemo(() => {
+    return batches.reduce((sum, b) => sum + (b.capacity || 0), 0);
+  }, [batches]);
+
+  // Attendance live helpers
+  const batchEnrolledStudents = useMemo(() => {
+    const b = batches.find(x => x.id === attBatchId);
+    if (!b) return [];
+    return students.filter(s => b.studentIds.includes(s.id));
+  }, [batches, attBatchId, students]);
+
+  const filteredAttStudents = useMemo(() => {
+    const q = attSearch.trim().toLowerCase();
+    if (!q) return batchEnrolledStudents;
+    return batchEnrolledStudents.filter(s =>
+      s.name.toLowerCase().includes(q) ||
+      s.rollNo?.toLowerCase().includes(q) ||
+      s.guardian?.fatherPhone?.includes(q)
+    );
+  }, [batchEnrolledStudents, attSearch]);
+
+  const attSummary = useMemo(() => {
+    let present = 0;
+    let absent = 0;
+    let late = 0;
+    batchEnrolledStudents.forEach(s => {
+      const rec = attendanceRecords.find(
+        a => a.batchId === attBatchId && a.studentId === s.id && a.date === attDate
+      );
+      const status = rec?.status || 'present';
+      if (status === 'present') present++;
+      else if (status === 'absent') absent++;
+      else if (status === 'late') late++;
+    });
+    return { present, absent, late, total: batchEnrolledStudents.length };
+  }, [batchEnrolledStudents, attendanceRecords, attBatchId, attDate]);
+
+  const greetingText = useMemo(() => {
+    const hour = new Date().getHours();
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }, []);
+
+  const formattedTodayDate = useMemo(() => {
+    return new Date().toLocaleDateString('en-IN', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+  }, []);
 
   const resetStudentForm = () => {
     setStName('');
@@ -1068,7 +1262,7 @@ export const AdminDashboard: React.FC = () => {
     const cls = 'w-4 h-4';
     switch (id) {
       case 'media': return <Cloud className={`${cls} text-[#AB47BC]`} />;
-      case 'messaging': return <Zap className={`${cls} text-[#1A73E8]`} />;
+      case 'messaging': return <Zap className={`${cls} text-[var(--fb-primary)]`} />;
       case 'growth': return <TrendingUp className={`${cls} text-[#188038]`} />;
       case 'brand': return <Palette className={`${cls} text-[#F9AB00]`} />;
       case 'app': return <Smartphone className={`${cls} text-[#188038]`} />;
@@ -1466,7 +1660,80 @@ export const AdminDashboard: React.FC = () => {
       >
       {/* 2. OVERVIEW MODULE */}
       {currentModule === 'overview' && (
-        <div className="space-y-6">
+        <div className="space-y-5">
+          {/* Institute Mission Control Briefing Banner */}
+          <div className="relative overflow-hidden rounded-2xl border border-[var(--fb-border)] bg-gradient-to-br from-white via-white to-amber-50/40 dark:from-[#141417] dark:via-[#141417] dark:to-amber-950/15 p-5 sm:p-6 shadow-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                    <Sparkles className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300 font-display">
+                    {greetingText}, {isStaff ? 'Desk Coordinator' : 'Institute Director'}
+                  </span>
+                </div>
+                <h1 className="text-xl sm:text-2xl font-bold font-display tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
+                  {currentOrg.name}
+                </h1>
+                <p className="text-xs text-[var(--fb-text-secondary)] flex items-center gap-1.5 flex-wrap">
+                  <span className="font-medium text-[#0F172A] dark:text-[#E2E8F0]">{formattedTodayDate}</span>
+                  <span>·</span>
+                  <span className="font-medium text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)]">
+                    {activeBatchesCount} Active Batches
+                  </span>
+                  <span>·</span>
+                  <span>{totalStudents} Enrolled Learners</span>
+                </p>
+              </div>
+
+              {/* Quick Action Drawer */}
+              <div className="flex flex-wrap items-center gap-2">
+                <ConsoleButton
+                  variant="primary"
+                  size="sm"
+                  icon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => setShowAddStudentModal(true)}
+                  className="shadow-sm shadow-indigo-500/25"
+                >
+                  Admit Student
+                </ConsoleButton>
+                <ConsoleButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<CreditCard className="w-3.5 h-3.5 text-amber-500" />}
+                  onClick={() => {
+                    if (invoices.length > 0) {
+                      const firstUnpaid = invoices.find(i => i.status !== 'paid') || invoices[0];
+                      setSelectedInvoiceToCollect(firstUnpaid.id);
+                      setShowCollectFeeModal(true);
+                    } else {
+                      setShowGenerateInvoiceModal(true);
+                    }
+                  }}
+                >
+                  Record Fee
+                </ConsoleButton>
+                <ConsoleButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<QrCode className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+                  onClick={() => {
+                    const firstPending = invoices.find(i => i.status !== 'paid') || invoices[0];
+                    if (firstPending) {
+                      setActiveUpiModalInvoice(firstPending);
+                    } else {
+                      showToast('No pending invoices available for desk QR', 'info');
+                    }
+                  }}
+                  title="Open Desk Counter UPI QR"
+                >
+                  Desk QR
+                </ConsoleButton>
+              </div>
+            </div>
+          </div>
+
           {/* Focus strip: the two decisions an owner needs to make today */}
           <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             <div className="app-surface-muted flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1527,7 +1794,7 @@ export const AdminDashboard: React.FC = () => {
 
             <div className="app-surface-muted flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--fb-primary-subtle)] text-[var(--fb-primary)]">
+                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
                   <CreditCard className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
@@ -1607,7 +1874,7 @@ export const AdminDashboard: React.FC = () => {
               label="Enrolled students"
               value={(totalStudents ?? 0).toLocaleString('en-IN')}
               subtext="Active student records"
-              accentColor="#4F46E5"
+              accentColor="#5B4DF5"
               icon={<Users className="h-4 w-4" />}
               onClick={() => setCurrentModule('students')}
             />
@@ -1615,7 +1882,7 @@ export const AdminDashboard: React.FC = () => {
               label="Today's attendance"
               value={todayAttendance.length > 0 ? `${todayAttendancePct}%` : '0%'}
               subtext={todayAttendance.length > 0 ? `${todayPresent} present today` : 'No attendance recorded'}
-              accentColor="#188038"
+              accentColor="#10B981"
               icon={<CalendarCheck className="h-4 w-4" />}
               onClick={() => setCurrentModule('attendance')}
             />
@@ -1623,7 +1890,7 @@ export const AdminDashboard: React.FC = () => {
               label="Pending fee dues"
               value={`₹${(totalPendingFees ?? 0).toLocaleString('en-IN')}`}
               subtext={`${pendingInvoices.length} open collections`}
-              accentColor="#B7791F"
+              accentColor="#F59E0B"
               icon={<CreditCard className="h-4 w-4" />}
               onClick={() => setCurrentModule('fees')}
             />
@@ -1631,7 +1898,7 @@ export const AdminDashboard: React.FC = () => {
               label="Active batches"
               value={activeBatchesCount.toLocaleString('en-IN')}
               subtext={`${batches.length} configured in total`}
-              accentColor="#4F46E5"
+              accentColor="#06B6D4"
               icon={<BookOpen className="h-4 w-4" />}
               onClick={() => setCurrentModule('batches')}
             />
@@ -1651,7 +1918,7 @@ export const AdminDashboard: React.FC = () => {
                 action={
                   <button
                     onClick={() => setCurrentModule('timetable')}
-                    className="text-xs text-[#1A73E8] dark:text-[#8AB4F8] hover:underline font-medium cursor-pointer"
+                    className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline font-medium cursor-pointer"
                   >
                     View Timetable →
                   </button>
@@ -1677,7 +1944,7 @@ export const AdminDashboard: React.FC = () => {
                       return (
                         <div key={b.id} className="py-3 flex items-center justify-between text-xs gap-3">
                           <div className="flex items-center space-x-3 min-w-0">
-                            <span className="px-2 py-1 rounded bg-[#E8F0FE] dark:bg-[#1E3A5F] text-[#1A73E8] dark:text-[#8AB4F8] font-mono font-semibold text-[11px] whitespace-nowrap">
+                            <span className="px-2 py-1 rounded bg-amber-500/10 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/20 font-mono font-semibold text-[11px] whitespace-nowrap">
                               {b.timeSlot.split(' - ')[0] || '5:00 PM'}
                             </span>
                             <div className="truncate">
@@ -1766,7 +2033,7 @@ export const AdminDashboard: React.FC = () => {
                 action={
                   <button
                     onClick={() => setCurrentModule('fees')}
-                    className="text-xs text-[#1A73E8] dark:text-[#8AB4F8] hover:underline font-medium cursor-pointer"
+                    className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline font-medium cursor-pointer"
                   >
                     View All →
                   </button>
@@ -1854,7 +2121,7 @@ export const AdminDashboard: React.FC = () => {
                 action={
                   <button
                     onClick={() => setShowNewNoticeModal(true)}
-                    className="text-xs text-[#1A73E8] dark:text-[#8AB4F8] hover:underline font-medium cursor-pointer"
+                    className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline font-medium cursor-pointer"
                   >
                     + Broadcast
                   </button>
@@ -1902,239 +2169,398 @@ export const AdminDashboard: React.FC = () => {
 
       {/* 3. STUDENTS DIRECTORY */}
       {currentModule === 'students' && (
-        <DataTable
-          columns={[
-            {
-              key: 'student',
-              header: 'Student & roll no',
-              sortable: true,
-              width: '300px',
-              render: (s) => (
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <StudentAvatar src={s.avatar} name={s.name} size="md" />
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-[var(--fb-text-primary)]">{s.name}</div>
-                    <div className="flex min-w-0 items-center gap-1.5 truncate text-[11px] text-[var(--fb-text-secondary)]">
-                      <span className="flex-shrink-0">Roll {s.rollNo}</span>
-                      <span className="text-[var(--fb-text-muted)]">·</span>
-                      <span
-                        className="truncate font-mono"
-                        title={`UID: ${s.userId || s.id} · ${s.enrollmentNo}`}
-                      >
-                        {s.enrollmentNo}
-                      </span>
+        <div className="space-y-3">
+          {/* Student Status KPI / Quick Filter Bar */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setStudentStatusFilter('all')}
+              className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-center justify-between ${
+                studentStatusFilter === 'all'
+                  ? 'border-[var(--fb-primary)] bg-[var(--fb-primary-subtle)] ring-1 ring-[var(--fb-primary)]'
+                  : 'border-[var(--fb-border)] bg-[var(--fb-bg-surface)] hover:bg-[var(--fb-bg-surface-hover)]'
+              }`}
+            >
+              <div>
+                <div className="text-[10px] font-bold text-[var(--fb-text-secondary)] uppercase tracking-wider">Total Enrolled</div>
+                <div className="text-lg font-bold text-[var(--fb-text-primary)] tabular-nums">{students.length}</div>
+              </div>
+              <Users className="w-5 h-5 text-[var(--fb-primary)] opacity-80" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStudentStatusFilter(studentStatusFilter === 'due' ? 'all' : 'due')}
+              className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-center justify-between ${
+                studentStatusFilter === 'due'
+                  ? 'border-[var(--fb-status-error)] bg-red-50 dark:bg-red-950/20 ring-1 ring-[var(--fb-status-error)]'
+                  : 'border-[var(--fb-border)] bg-[var(--fb-bg-surface)] hover:bg-[var(--fb-bg-surface-hover)]'
+              }`}
+            >
+              <div>
+                <div className="text-[10px] font-bold text-[var(--fb-text-secondary)] uppercase tracking-wider">Fee Dues Pending</div>
+                <div className="text-lg font-bold text-[var(--fb-status-error)] tabular-nums">
+                  {students.filter(s => getStudentDueAmount(s.id) > 0).length}
+                </div>
+              </div>
+              <CreditCard className="w-5 h-5 text-[var(--fb-status-error)] opacity-80" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setStudentStatusFilter(studentStatusFilter === 'low_attendance' ? 'all' : 'low_attendance')}
+              className={`p-3 rounded-xl border text-left transition cursor-pointer flex items-center justify-between ${
+                studentStatusFilter === 'low_attendance'
+                  ? 'border-[var(--fb-status-warning)] bg-amber-50 dark:bg-amber-950/20 ring-1 ring-[var(--fb-status-warning)]'
+                  : 'border-[var(--fb-border)] bg-[var(--fb-bg-surface)] hover:bg-[var(--fb-bg-surface-hover)]'
+              }`}
+            >
+              <div>
+                <div className="text-[10px] font-bold text-[var(--fb-text-secondary)] uppercase tracking-wider">Attendance &lt; 75%</div>
+                <div className="text-lg font-bold text-[var(--fb-status-warning)] tabular-nums">
+                  {students.filter(s => {
+                    const r = getStudentAttendanceRate(s.id);
+                    return r !== null && r < 75;
+                  }).length}
+                </div>
+              </div>
+              <CalendarCheck className="w-5 h-5 text-[var(--fb-status-warning)] opacity-80" />
+            </button>
+
+            <div className="p-3 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] flex items-center justify-between">
+              <div>
+                <div className="text-[10px] font-bold text-[var(--fb-text-secondary)] uppercase tracking-wider">Active Batches</div>
+                <div className="text-lg font-bold text-[var(--fb-text-primary)] tabular-nums">{batches.length}</div>
+              </div>
+              <BookOpen className="w-5 h-5 text-[var(--fb-primary)] opacity-80" />
+            </div>
+          </div>
+
+          <DataTable
+            columns={[
+              {
+                key: 'student',
+                header: 'Student & roll no',
+                sortable: true,
+                width: '280px',
+                render: (s) => (
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <StudentAvatar src={s.avatar} name={s.name} size="md" />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-[var(--fb-text-primary)]">{s.name}</div>
+                      <div className="flex min-w-0 items-center gap-1.5 truncate text-[11px] text-[var(--fb-text-secondary)]">
+                        <span className="flex-shrink-0">Roll {s.rollNo}</span>
+                        <span className="text-[var(--fb-text-muted)]">·</span>
+                        <span
+                          className="truncate font-mono"
+                          title={`UID: ${s.userId || s.id} · ${s.enrollmentNo}`}
+                        >
+                          {s.enrollmentNo}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )
-            },
-            {
-              key: 'classGrade',
-              header: 'Class & board',
-              sortable: true,
-              width: '150px',
-              render: (s) => (
-                <div className="min-w-0">
-                  <div className="truncate font-medium text-[var(--fb-text-primary)]">{s.classGrade}</div>
-                  <div className="truncate text-[11px] text-[var(--fb-text-secondary)]" title={s.board}>
-                    {s.board} · {s.schoolName}
+                )
+              },
+              {
+                key: 'classGrade',
+                header: 'Class & board',
+                sortable: true,
+                width: '140px',
+                render: (s) => (
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-[var(--fb-text-primary)]">{s.classGrade}</div>
+                    <div className="truncate text-[11px] text-[var(--fb-text-secondary)]" title={s.board}>
+                      {s.board} · {s.schoolName}
+                    </div>
                   </div>
-                </div>
-              )
-            },
-            {
-              key: 'guardian',
-              header: 'Parent / contact',
-              width: '170px',
-              render: (s) => (
-                <div className="min-w-0">
-                  <div className="truncate font-medium text-[var(--fb-text-primary)]">{s.guardian.fatherName}</div>
-                  <div className="truncate font-mono text-[11px] text-[var(--fb-text-secondary)]">
-                    {s.guardian.fatherPhone}
+                )
+              },
+              {
+                key: 'guardian',
+                header: 'Parent / contact',
+                width: '160px',
+                render: (s) => (
+                  <div className="min-w-0">
+                    <div className="truncate font-medium text-[var(--fb-text-primary)]">{s.guardian.fatherName}</div>
+                    <div className="truncate font-mono text-[11px] text-[var(--fb-text-secondary)]">
+                      {s.guardian.fatherPhone}
+                    </div>
                   </div>
-                </div>
-              )
-            },
-            {
-              key: 'batchIds',
-              header: 'Batches',
-              width: '150px',
-              render: (s) => {
-                const visibleBatches = s.batchIds.slice(0, 2);
-                return (
-                  <div className="flex flex-wrap gap-1">
-                    {visibleBatches.map(bid => {
-                      const b = batches.find(x => x.id === bid);
-                      return (
-                        <span
-                          key={bid}
-                          className="rounded bg-[var(--fb-primary-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--fb-primary)]"
-                        >
-                          {b?.name.split('-')[0] || 'Batch'}
+                )
+              },
+              {
+                key: 'batchIds',
+                header: 'Batches',
+                width: '140px',
+                render: (s) => {
+                  const visibleBatches = s.batchIds.slice(0, 2);
+                  return (
+                    <div className="flex flex-wrap gap-1">
+                      {visibleBatches.map(bid => {
+                        const b = batches.find(x => x.id === bid);
+                        return (
+                          <span
+                            key={bid}
+                            className="rounded bg-[var(--fb-primary-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--fb-primary)]"
+                          >
+                            {b?.name.split('-')[0] || 'Batch'}
+                          </span>
+                        );
+                      })}
+                      {s.batchIds.length > 2 && (
+                        <span className="text-[10px] text-[var(--fb-text-secondary)]">
+                          +{s.batchIds.length - 2}
                         </span>
-                      );
-                    })}
-                    {s.batchIds.length > 2 && (
-                      <span className="text-[10px] text-[var(--fb-text-secondary)]">
-                        +{s.batchIds.length - 2}
-                      </span>
-                    )}
-                  </div>
-                );
-              }
-            },
-            {
-              key: 'attendanceRate',
-              header: 'Attendance',
-              sortable: true,
-              align: 'center',
-              width: '100px',
-              render: (s) => {
-                const sAtt = attendanceRecords.filter(a => a.studentId === s.id);
-                const pCount = sAtt.filter(a => a.status === 'present' || a.status === 'late').length;
-                const rate = sAtt.length > 0 ? Math.round((pCount / sAtt.length) * 100) : null;
-                return (
-                  <span
-                    className={`font-semibold tabular-nums ${
-                      rate === null
-                        ? 'text-[var(--fb-text-muted)]'
-                        : rate >= 80
-                          ? 'text-[var(--fb-status-success)]'
-                          : 'text-[var(--fb-status-warning)]'
-                    }`}
-                    title={rate === null ? 'No attendance recorded' : `${pCount} of ${sAtt.length} classes marked present`}
-                  >
-                    {rate === null ? '—' : `${rate}%`}
-                  </span>
-                );
-              }
-            },
-            {
-              key: 'actions',
-              header: '',
-              align: 'right',
-              width: '64px',
-              render: (s) => {
-                const studentUser: User = {
-                  id: s.id,
-                  name: s.name,
-                  email: s.email || '',
-                  phone: s.phone,
-                  avatar: s.avatar,
-                  role: 'STUDENT',
-                  orgId: currentOrg.id,
-                  schoolName: s.schoolName,
-                  classGrade: s.classGrade,
-                  rollNo: s.rollNo,
-                  address: s.address,
-                  emergencyContact: s.guardian.fatherPhone || s.phone,
-                  bloodGroup: s.bloodGroup,
-                  dateOfBirth: s.dateOfBirth
-                };
-                return (
-                  <ActionDropdown
-                    label={`Actions for ${s.name}`}
-                    items={[
-                      {
-                        label: 'Edit profile',
-                        icon: <Edit2 className="h-3.5 w-3.5" />,
-                        onClick: () => setEditingPerson(studentUser)
-                      },
-                      {
-                        label: 'Manage student',
-                        icon: <UserCog className="h-3.5 w-3.5" />,
-                        onClick: () => setEnrollingStudentId(s.id)
-                      },
-                      {
-                        label: 'WhatsApp parent',
-                        icon: <Share2 className="h-3.5 w-3.5" />,
-                        onClick: () => {
-                          const fatherPhone = s.guardian.fatherPhone || s.phone;
-                          setActiveWhatsappModal({
-                            title: `WhatsApp Message to ${s.name}'s Parent`,
-                            phone: fatherPhone,
-                            message: `Namaste Shri ${s.guardian.fatherName}, this is from ${currentOrg.name} regarding ${s.name}'s academic progress.`
-                          });
+                      )}
+                    </div>
+                  );
+                }
+              },
+              {
+                key: 'attendanceRate',
+                header: 'Attendance',
+                sortable: true,
+                align: 'center',
+                width: '95px',
+                render: (s) => {
+                  const rate = getStudentAttendanceRate(s.id);
+                  const sAtt = attendanceRecords.filter(a => a.studentId === s.id);
+                  const pCount = sAtt.filter(a => a.status === 'present' || a.status === 'late').length;
+                  return (
+                    <span
+                      className={`font-semibold tabular-nums text-xs ${
+                        rate === null
+                          ? 'text-[var(--fb-text-muted)]'
+                          : rate >= 80
+                            ? 'text-[var(--fb-status-success)]'
+                            : 'text-[var(--fb-status-warning)]'
+                      }`}
+                      title={rate === null ? 'No attendance recorded' : `${pCount} of ${sAtt.length} classes marked present`}
+                    >
+                      {rate === null ? '—' : `${rate}%`}
+                    </span>
+                  );
+                }
+              },
+              {
+                key: 'feeDues',
+                header: 'Fee dues',
+                sortable: true,
+                align: 'right',
+                width: '110px',
+                render: (s) => {
+                  const due = getStudentDueAmount(s.id);
+                  return due > 0 ? (
+                    <span className="font-semibold text-xs tabular-nums text-[var(--fb-status-error)]">
+                      ₹{due.toLocaleString('en-IN')}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-medium text-[var(--fb-status-success)]">
+                      Cleared
+                    </span>
+                  );
+                }
+              },
+              {
+                key: 'actions',
+                header: '',
+                align: 'right',
+                width: '64px',
+                render: (s) => {
+                  const studentUser: User = {
+                    id: s.id,
+                    name: s.name,
+                    email: s.email || '',
+                    phone: s.phone,
+                    avatar: s.avatar,
+                    role: 'STUDENT',
+                    orgId: currentOrg.id,
+                    schoolName: s.schoolName,
+                    classGrade: s.classGrade,
+                    rollNo: s.rollNo,
+                    address: s.address,
+                    emergencyContact: s.guardian.fatherPhone || s.phone,
+                    bloodGroup: s.bloodGroup,
+                    dateOfBirth: s.dateOfBirth
+                  };
+                  const studentDue = getStudentDueAmount(s.id);
+                  const studentUnpaidInvoice = invoices.find(inv => inv.studentId === s.id && inv.status !== 'paid');
+
+                  return (
+                    <ActionDropdown
+                      label={`Actions for ${s.name}`}
+                      items={[
+                        ...(studentDue > 0 && studentUnpaidInvoice ? [
+                          {
+                            label: `Record Fee (₹${studentDue.toLocaleString('en-IN')})`,
+                            icon: <CreditCard className="h-3.5 w-3.5 text-[var(--fb-primary)]" />,
+                            onClick: () => {
+                              setSelectedInvoiceToCollect(studentUnpaidInvoice.id);
+                              setShowCollectFeeModal(true);
+                            }
+                          }
+                        ] : []),
+                        {
+                          label: 'Edit profile',
+                          icon: <Edit2 className="h-3.5 w-3.5" />,
+                          onClick: () => setEditingPerson(studentUser)
+                        },
+                        {
+                          label: 'Manage student',
+                          icon: <UserCog className="h-3.5 w-3.5" />,
+                          onClick: () => setEnrollingStudentId(s.id)
+                        },
+                        {
+                          label: 'WhatsApp parent',
+                          icon: <Share2 className="h-3.5 w-3.5" />,
+                          onClick: () => {
+                            const fatherPhone = s.guardian.fatherPhone || s.phone;
+                            setActiveWhatsappModal({
+                              title: `WhatsApp Message to ${s.name}'s Parent`,
+                              phone: fatherPhone,
+                              message: `Namaste Shri ${s.guardian.fatherName}, this is from ${currentOrg.name} regarding ${s.name}'s academic progress.`
+                            });
+                          }
+                        },
+                        {
+                          label: 'Generate ID card',
+                          icon: <IdCard className="h-3.5 w-3.5" />,
+                          onClick: () => setIdCardStudent(s)
+                        },
+                        {
+                          label: 'Transfer certificate',
+                          icon: <FileText className="h-3.5 w-3.5" />,
+                          onClick: () => setTcStudent(s)
+                        },
+                        {
+                          label: 'Delete student',
+                          icon: <Trash2 className="h-3.5 w-3.5" />,
+                          danger: true,
+                          separatorBefore: true,
+                          onClick: () => setStudentToVacate(s)
                         }
-                      },
-                      {
-                        label: 'Generate ID card',
-                        icon: <IdCard className="h-3.5 w-3.5" />,
-                        onClick: () => setIdCardStudent(s)
-                      },
-                      {
-                        label: 'Transfer certificate',
-                        icon: <FileText className="h-3.5 w-3.5" />,
-                        onClick: () => setTcStudent(s)
-                      },
-                      {
-                        label: 'Delete student',
-                        icon: <Trash2 className="h-3.5 w-3.5" />,
-                        danger: true,
-                        separatorBefore: true,
-                        onClick: () => setStudentToVacate(s)
-                      }
-                    ]}
-                  />
-                );
+                      ]}
+                    />
+                  );
+                }
               }
+            ]}
+            minWidth={1000}
+            data={filteredStudents}
+            footerExtra={
+              studentsHasMore ? (
+                <PaginationLoadStrip
+                  variant="inline"
+                  loadedCount={students.length}
+                  hasMore
+                  noun="students"
+                  onLoadMore={() => void loadMoreStudents()}
+                />
+              ) : undefined
             }
-          ]}
-          minWidth={1000}
-          data={filteredStudents}
-          footerExtra={
-            studentsHasMore ? (
-              <PaginationLoadStrip
-                variant="inline"
-                loadedCount={students.length}
-                hasMore
-                noun="students"
-                onLoadMore={() => void loadMoreStudents()}
-              />
-            ) : undefined
-          }
-          keyExtractor={(s) => s.id}
-          searchPlaceholder="Filter students by name, roll no, phone..."
-          onSearchChange={setStudentSearch}
-          filterComponent={
-            <select
-              value={selectedBatchFilter}
-              onChange={e => setSelectedBatchFilter(e.target.value)}
-              aria-label="Filter students by batch"
-              className="h-10 rounded-lg border border-[var(--fb-border-strong)] bg-[var(--fb-bg-surface)] px-2.5 text-xs font-medium text-[var(--fb-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary-border)]"
-            >
-              <option value="all">All batches</option>
-              {batches.map(b => (
-                <option key={b.id} value={b.id}>{b.name}</option>
-              ))}
-            </select>
-          }
-          toolbarActions={
-            <div className="flex items-center gap-2">
-              <ConsoleButton
-                variant="secondary"
-                size="sm"
-                icon={<Upload className="h-3.5 w-3.5" />}
-                onClick={() => setShowBulkImportModal(true)}
-              >
-                Bulk import
-              </ConsoleButton>
-              <ConsoleButton
-                variant="primary"
-                size="sm"
-                icon={<Plus className="h-3.5 w-3.5" />}
-                onClick={() => setShowAddStudentModal(true)}
-              >
-                Add student
-              </ConsoleButton>
-            </div>
-          }
-        />
+            keyExtractor={(s) => s.id}
+            searchPlaceholder="Filter students by name, roll no, phone..."
+            onSearchChange={setStudentSearch}
+            filterComponent={
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={selectedBatchFilter}
+                  onChange={e => setSelectedBatchFilter(e.target.value)}
+                  aria-label="Filter students by batch"
+                  className="h-10 rounded-lg border border-[var(--fb-border-strong)] bg-[var(--fb-bg-surface)] px-2.5 text-xs font-medium text-[var(--fb-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary-border)]"
+                >
+                  <option value="all">All batches</option>
+                  {batches.map(b => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+
+                {availableClassGrades.length > 0 && (
+                  <select
+                    value={selectedGradeFilter}
+                    onChange={e => setSelectedGradeFilter(e.target.value)}
+                    aria-label="Filter students by class"
+                    className="h-10 rounded-lg border border-[var(--fb-border-strong)] bg-[var(--fb-bg-surface)] px-2.5 text-xs font-medium text-[var(--fb-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary-border)]"
+                  >
+                    <option value="all">All classes</option>
+                    {availableClassGrades.map(g => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                )}
+
+                {(studentStatusFilter !== 'all' || selectedBatchFilter !== 'all' || selectedGradeFilter !== 'all' || studentSearch) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudentStatusFilter('all');
+                      setSelectedBatchFilter('all');
+                      setSelectedGradeFilter('all');
+                      setStudentSearch('');
+                    }}
+                    className="text-xs text-[var(--fb-primary)] hover:underline font-medium px-1 cursor-pointer"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            }
+            toolbarActions={
+              <div className="flex items-center gap-2">
+                <ConsoleButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<Upload className="h-3.5 w-3.5" />}
+                  onClick={() => setShowBulkImportModal(true)}
+                >
+                  Bulk import
+                </ConsoleButton>
+                <ConsoleButton
+                  variant="primary"
+                  size="sm"
+                  icon={<Plus className="h-3.5 w-3.5" />}
+                  onClick={() => setShowAddStudentModal(true)}
+                >
+                  Add student
+                </ConsoleButton>
+              </div>
+            }
+          />
+        </div>
       )}
 
       {/* 4. BATCHES MANAGEMENT */}
       {currentModule === 'batches' && (
         <div className="space-y-4">
+          {/* Batches KPI Summary */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
+              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Total Batches</div>
+              <div className="text-xl font-bold text-[#202124] dark:text-[#E8EAED] mt-0.5">{batches.length}</div>
+              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Active classrooms</div>
+            </div>
+            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
+              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Total Enrolled</div>
+              <div className="text-xl font-bold text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] mt-0.5">
+                {batchTotalEnrolled}
+              </div>
+              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Allocated learners</div>
+            </div>
+            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
+              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Total Capacity</div>
+              <div className="text-xl font-bold text-[#202124] dark:text-[#E8EAED] mt-0.5">{batchTotalCapacity}</div>
+              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Physical desk seats</div>
+            </div>
+            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
+              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Center Occupancy</div>
+              <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                {batchTotalCapacity > 0 ? Math.round((batchTotalEnrolled / batchTotalCapacity) * 100) : 0}%
+              </div>
+              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Utilization rate</div>
+            </div>
+          </div>
+
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-base font-semibold text-[var(--fb-text-primary)]">
@@ -2175,59 +2601,163 @@ export const AdminDashboard: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {batches.map(batch => {
-                const faculty = teachers.find(t => t.id === batch.teacherId);
-                const enrolled = batch.studentIds?.length || 0;
-                const capacity = batch.capacity || 0;
-                const capacityPct = capacity > 0 ? Math.min(100, Math.round((enrolled / capacity) * 100)) : 0;
-                const seatsLeft = Math.max(0, capacity - enrolled);
-                const schedule = `${(batch.scheduleDays || []).join(', ') || '—'} · ${batch.timeSlot || 'TBD'}`;
+            <div className="space-y-4">
+              {/* Batch Search & Filter Toolbar */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pb-1">
+                <div className="flex flex-1 items-center gap-2 flex-wrap">
+                  <div className="relative flex-1 min-w-[200px] max-w-md">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#5F6368] dark:text-[#9AA0A6] pointer-events-none" />
+                    <input
+                      type="text"
+                      placeholder="Search batch by name, subject, or classroom..."
+                      value={batchSearch}
+                      onChange={e => setBatchSearch(e.target.value)}
+                      className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] text-[#202124] dark:text-[#E8EAED] placeholder-[#5F6368] focus:outline-none focus:ring-1 focus:ring-[var(--fb-primary)]"
+                    />
+                  </div>
+                  {availableBatchGrades.length > 0 && (
+                    <select
+                      aria-label="Filter batches by grade"
+                      value={batchGradeFilter}
+                      onChange={e => setBatchGradeFilter(e.target.value)}
+                      className="text-xs px-2.5 py-1.5 rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] text-[#202124] dark:text-[#E8EAED] focus:outline-none focus:ring-1 focus:ring-[var(--fb-primary)]"
+                    >
+                      <option value="all">All Grades ({availableBatchGrades.length})</option>
+                      {availableBatchGrades.map(g => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                {(batchSearch.trim() || batchGradeFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBatchSearch('');
+                      setBatchGradeFilter('all');
+                    }}
+                    className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline whitespace-nowrap self-end sm:self-center"
+                  >
+                    Clear filters
+                  </button>
+                )}
+              </div>
 
-                return (
-                  <article key={batch.id} className="app-surface flex h-full flex-col p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-[var(--fb-text-primary)]" title={batch.name}>
-                          {batch.name}
-                        </h3>
-                        <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">{batch.subject}</p>
-                      </div>
-                      <div className="flex-shrink-0 text-right">
-                        <div className="text-sm font-semibold tabular-nums text-[var(--fb-text-primary)]">
-                          ₹{(batch.feeAmountMonthly ?? 0).toLocaleString('en-IN')}
+              {filteredBatches.length === 0 ? (
+                <div className="py-10 text-center space-y-2 border border-dashed border-[#DADCE0] dark:border-[#3C4043] rounded-xl bg-[#F8F9FA]/50 dark:bg-[#282A2C]/50">
+                  <Calendar className="w-8 h-8 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
+                  <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
+                    No batches match your filter
+                  </p>
+                  <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
+                    Try adjusting your search query or grade filter.
+                  </p>
+                  <div className="pt-2">
+                    <ConsoleButton
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => {
+                        setBatchSearch('');
+                        setBatchGradeFilter('all');
+                      }}
+                    >
+                      Reset Filters
+                    </ConsoleButton>
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                  {filteredBatches.map(batch => {
+                    const faculty = teachers.find(t => t.id === batch.teacherId);
+                    const enrolled = batch.studentIds?.length || 0;
+                    const capacity = batch.capacity || 0;
+                    const capacityPct = capacity > 0 ? Math.min(100, Math.round((enrolled / capacity) * 100)) : 0;
+                    const seatsLeft = Math.max(0, capacity - enrolled);
+                    const schedule = `${(batch.scheduleDays || []).join(', ') || '—'} · ${batch.timeSlot || 'TBD'}`;
+
+                    return (
+                      <article key={batch.id} className="app-surface flex h-full flex-col p-4 hover:border-[var(--fb-primary)]/40 transition-colors">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <h3 className="truncate text-sm font-semibold text-[var(--fb-text-primary)]" title={batch.name}>
+                              {batch.name}
+                            </h3>
+                            <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">{batch.subject}</p>
+                          </div>
+                          <div className="flex-shrink-0 text-right">
+                            <div className="text-sm font-semibold tabular-nums text-[var(--fb-text-primary)]">
+                              ₹{(batch.feeAmountMonthly ?? 0).toLocaleString('en-IN')}
+                            </div>
+                            <div className="text-[10px] text-[var(--fb-text-muted)]">per month</div>
+                          </div>
                         </div>
-                        <div className="text-[10px] text-[var(--fb-text-muted)]">per month</div>
-                      </div>
-                    </div>
 
-                    <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--fb-border-subtle)] pt-3">
-                      <BatchMetaRow icon={<BookOpen className="h-3.5 w-3.5" />} label="Class" value={batch.classGrade || '—'} />
-                      <BatchMetaRow icon={<Building2 className="h-3.5 w-3.5" />} label="Classroom" value={batch.classroom || '—'} />
-                      <BatchMetaRow icon={<UserCheck className="h-3.5 w-3.5" />} label="Faculty" value={faculty?.name || 'Unassigned'} />
-                      <BatchMetaRow icon={<Calendar className="h-3.5 w-3.5" />} label="Schedule" value={schedule} />
-                    </div>
+                        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--fb-border-subtle)] pt-3">
+                          <BatchMetaRow icon={<BookOpen className="h-3.5 w-3.5" />} label="Class" value={batch.classGrade || '—'} />
+                          <BatchMetaRow icon={<Building2 className="h-3.5 w-3.5" />} label="Classroom" value={batch.classroom || '—'} />
+                          <BatchMetaRow icon={<UserCheck className="h-3.5 w-3.5" />} label="Faculty" value={faculty?.name || 'Unassigned'} />
+                          <BatchMetaRow icon={<Calendar className="h-3.5 w-3.5" />} label="Schedule" value={schedule} />
+                        </div>
 
-                    <div className="mt-auto pt-4">
-                      <div className="mb-1.5 flex items-center justify-between text-xs">
-                        <span className="text-[var(--fb-text-secondary)]">Seat capacity</span>
-                        <span className="font-medium text-[var(--fb-text-primary)] tabular-nums">
-                          {enrolled} / {capacity || '—'}
-                        </span>
-                      </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-[var(--fb-bg-app)]">
-                        <div
-                          className={`h-full rounded-full ${seatsLeft === 0 ? 'bg-[var(--fb-status-warning)]' : 'bg-[var(--fb-primary)]'}`}
-                          style={{ width: `${capacityPct}%` }}
-                        />
-                      </div>
-                      <p className="mt-1.5 text-[11px] text-[var(--fb-text-secondary)]">
-                        {seatsLeft > 0 ? `${seatsLeft} seats available` : 'Batch is full'}
-                      </p>
-                    </div>
-                  </article>
-                );
-              })}
+                        <div className="mt-auto pt-4">
+                          <div className="mb-1.5 flex items-center justify-between text-xs">
+                            <span className="text-[var(--fb-text-secondary)]">Seat capacity</span>
+                            <span className="font-medium text-[var(--fb-text-primary)] tabular-nums">
+                              {enrolled} / {capacity || '—'}
+                            </span>
+                          </div>
+                          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--fb-bg-app)]">
+                            <div
+                              className={`h-full rounded-full ${seatsLeft === 0 ? 'bg-[var(--fb-status-warning)]' : 'bg-[var(--fb-primary)]'}`}
+                              style={{ width: `${capacityPct}%` }}
+                            />
+                          </div>
+                          <p className="mt-1.5 text-[11px] text-[var(--fb-text-secondary)]">
+                            {seatsLeft > 0 ? `${seatsLeft} seats available` : 'Batch is full'}
+                          </p>
+
+                          {/* Quick batch navigation shortcuts */}
+                          <div className="mt-3 pt-2.5 border-t border-[var(--fb-border-subtle)] flex items-center justify-between gap-1.5 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedBatchFilter(batch.id);
+                                setCurrentModule('students');
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] bg-[var(--fb-primary)]/10 hover:bg-[var(--fb-primary)]/20 transition-colors"
+                              title="View students in this batch"
+                            >
+                              <Users className="w-3 h-3" />
+                              <span>Students ({enrolled})</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAttBatchId(batch.id);
+                                setCurrentModule('attendance');
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors border border-emerald-200 dark:border-emerald-800/60"
+                              title="Mark attendance for this batch"
+                            >
+                              <CalendarCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                              <span>Attendance</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setCurrentModule('timetable')}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6] bg-[#F1F3F4] dark:bg-[#282A2C] hover:bg-[#E8EAED] dark:hover:bg-[#3C4043] transition-colors"
+                              title="View batch in timetable"
+                            >
+                              <Calendar className="w-3 h-3" />
+                              <span>Schedule</span>
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -2259,7 +2789,7 @@ export const AdminDashboard: React.FC = () => {
                   className="bg-[#F1F3F4] dark:bg-[#282A2C] border border-[#DADCE0] dark:border-[#3C4043] rounded-lg px-2 py-1 text-xs text-[#202124] dark:text-[#E8EAED]"
                 />
                 <ConsoleButton
-                  variant="blue"
+                  variant="primary"
                   size="xs"
                   icon={<CheckCircle className="w-3.5 h-3.5" />}
                   onClick={() => markBatchAllPresent(attBatchId, attDate)}
@@ -2290,10 +2820,7 @@ export const AdminDashboard: React.FC = () => {
                 </ConsoleButton>
               </div>
             </div>
-          ) : students.filter(s => {
-              const b = batches.find(x => x.id === attBatchId);
-              return b?.studentIds.includes(s.id);
-            }).length === 0 ? (
+          ) : batchEnrolledStudents.length === 0 ? (
             <div className="py-12 text-center space-y-3">
               <Users className="w-10 h-10 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
               <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
@@ -2314,59 +2841,90 @@ export const AdminDashboard: React.FC = () => {
               </div>
             </div>
           ) : (
-          <div className="divide-y divide-[#DADCE0]/60 dark:divide-[#3C4043]">
-            {students
-              .filter(s => {
-                const b = batches.find(x => x.id === attBatchId);
-                return b?.studentIds.includes(s.id);
-              })
-              .map(student => {
-                const rec = attendanceRecords.find(
-                  a => a.batchId === attBatchId && a.studentId === student.id && a.date === attDate
-                );
-                const currentStatus = rec?.status || 'present';
+          <div className="space-y-3">
+            {/* Live Attendance Rollcall Summary & Quick Search */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pb-2 border-b border-[#DADCE0] dark:border-[#3C4043]">
+              <div className="flex items-center gap-2">
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                  Present: {attSummary.present}
+                </span>
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60">
+                  Absent: {attSummary.absent}
+                </span>
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
+                  Late: {attSummary.late}
+                </span>
+                <span className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
+                  Total: {attSummary.total}
+                </span>
+              </div>
+              <div className="relative min-w-[180px] max-w-xs">
+                <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-[#5F6368] dark:text-[#9AA0A6] pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Find student..."
+                  value={attSearch}
+                  onChange={e => setAttSearch(e.target.value)}
+                  className="w-full pl-8 pr-2.5 py-1 text-xs rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] text-[#202124] dark:text-[#E8EAED] placeholder-[#5F6368] focus:outline-none focus:ring-1 focus:ring-[var(--fb-primary)]"
+                />
+              </div>
+            </div>
 
-                return (
-                  <div key={student.id} className="py-3 flex items-center justify-between text-xs">
-                    <div className="flex items-center space-x-3">
-                      <StudentAvatar src={student.avatar} name={student.name} size="sm" />
-                      <div>
-                        <div className="font-bold text-[#202124] dark:text-[#E8EAED] text-sm">{student.name}</div>
-                        <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
-                          Roll: {student.rollNo} · Parent: {student.guardian.fatherPhone}
+            {filteredAttStudents.length === 0 ? (
+              <p className="text-center text-xs text-[#5F6368] dark:text-[#9AA0A6] py-6">
+                No students match "{attSearch}"
+              </p>
+            ) : (
+              <div className="divide-y divide-[#DADCE0]/60 dark:divide-[#3C4043]">
+                {filteredAttStudents.map(student => {
+                  const rec = attendanceRecords.find(
+                    a => a.batchId === attBatchId && a.studentId === student.id && a.date === attDate
+                  );
+                  const currentStatus = rec?.status || 'present';
+
+                  return (
+                    <div key={student.id} className="py-3 flex items-center justify-between text-xs">
+                      <div className="flex items-center space-x-3">
+                        <StudentAvatar src={student.avatar} name={student.name} size="sm" />
+                        <div>
+                          <div className="font-bold text-[#202124] dark:text-[#E8EAED] text-sm">{student.name}</div>
+                          <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
+                            Roll: {student.rollNo} · Parent: {student.guardian.fatherPhone}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="flex items-center space-x-1">
-                      {[
-                        { status: 'present', label: 'Present', activeBg: 'bg-[#188038] text-white' },
-                        { status: 'absent', label: 'Absent', activeBg: 'bg-[#D93025] text-white' },
-                        { status: 'late', label: 'Late', activeBg: 'bg-[#FFA000] text-white' }
-                      ].map(btn => (
-                        <button
-                          key={btn.status}
-                          onClick={() => {
-                            markAttendance({
-                              batchId: attBatchId,
-                              studentId: student.id,
-                              date: attDate,
-                              status: btn.status as any
-                            });
-                          }}
-                          className={`px-3 py-1 rounded text-xs font-medium transition cursor-pointer ${
-                            currentStatus === btn.status
-                              ? btn.activeBg
-                              : 'bg-[#F1F3F4] dark:bg-[#282A2C] text-[#5F6368] dark:text-[#9AA0A6] hover:bg-[#E8EAED] dark:hover:bg-[#3C4043]'
-                          }`}
-                        >
-                          {btn.label}
-                        </button>
-                      ))}
+                      <div className="flex items-center space-x-1">
+                        {[
+                          { status: 'present', label: 'Present', activeBg: 'bg-emerald-600 text-white font-semibold' },
+                          { status: 'absent', label: 'Absent', activeBg: 'bg-red-600 text-white font-semibold' },
+                          { status: 'late', label: 'Late', activeBg: 'bg-amber-500 text-white font-semibold' }
+                        ].map(btn => (
+                          <button
+                            key={btn.status}
+                            onClick={() => {
+                              markAttendance({
+                                batchId: attBatchId,
+                                studentId: student.id,
+                                date: attDate,
+                                status: btn.status as any
+                              });
+                            }}
+                            className={`px-3 py-1 rounded text-xs font-medium transition cursor-pointer ${
+                              currentStatus === btn.status
+                                ? btn.activeBg
+                                : 'bg-[#F1F3F4] dark:bg-[#282A2C] text-[#5F6368] dark:text-[#9AA0A6] hover:bg-[#E8EAED] dark:hover:bg-[#3C4043]'
+                            }`}
+                          >
+                            {btn.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
         {attendanceRecords.length > 0 && (
@@ -2386,6 +2944,109 @@ export const AdminDashboard: React.FC = () => {
       {currentModule === 'fees' && (
             <div className="space-y-4">
             <FeeInsights onNavigate={setCurrentModule} />
+
+            {/* Dedicated Overdue Recovery Action Center */}
+            {overdueInvoices.length > 0 && (
+              <ConsoleCard
+                title={
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-display font-bold text-sm text-[var(--fb-text-primary)]">
+                      Overdue Fee Defaulters ({overdueInvoices.length})
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                      ₹{overdueInvoices.reduce((sum, inv) => sum + Math.max(0, (inv.netAmount ?? 0) - (inv.paidAmount ?? 0)), 0).toLocaleString('en-IN')} total overdue
+                    </span>
+                  </div>
+                }
+                subtitle="Students with unpaid fees past due date. Follow up via WhatsApp or record counter collection."
+                icon={<AlertCircle className="w-4 h-4 text-rose-500" />}
+                action={
+                  <div className="flex items-center gap-2">
+                    <ConsoleButton
+                      variant={invoiceStatusFilter === 'overdue' ? 'primary' : 'secondary'}
+                      size="xs"
+                      onClick={() => setInvoiceStatusFilter(invoiceStatusFilter === 'overdue' ? 'all' : 'overdue')}
+                    >
+                      {invoiceStatusFilter === 'overdue' ? 'Showing Overdue' : 'Filter Ledger'}
+                    </ConsoleButton>
+                  </div>
+                }
+              >
+                <div className="divide-y divide-[var(--fb-border-subtle)] max-h-80 overflow-y-auto custom-scrollbar">
+                  {overdueInvoices.map(inv => {
+                    const student = students.find(s => s.id === inv.studentId);
+                    const balance = Math.max(0, (inv.netAmount ?? 0) - (inv.paidAmount ?? 0));
+                    const dueDate = nextPaymentDueDate(inv);
+                    const daysOverdue = getDaysOverdue(dueDate);
+                    const fatherPhone = student?.guardian.fatherPhone || student?.phone || '';
+
+                    return (
+                      <div key={inv.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-[var(--fb-text-primary)]">
+                              {student?.name || 'Student'}
+                            </span>
+                            <span className="text-[11px] text-[var(--fb-text-secondary)]">
+                              ({student?.classGrade || 'Class'})
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.5 rounded font-bold font-mono bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                              {daysOverdue} {daysOverdue === 1 ? 'day' : 'days'} overdue
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[var(--fb-text-secondary)] flex items-center gap-2 flex-wrap">
+                            <span>Invoice <span className="font-mono">{inv.invoiceNo}</span></span>
+                            <span>·</span>
+                            <span>Due since <span className="font-medium">{dueDate}</span></span>
+                            <span>·</span>
+                            <span className="font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
+                              ₹{balance.toLocaleString('en-IN')} pending
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          <ConsoleButton
+                            variant="secondary"
+                            size="xs"
+                            icon={<Share2 className="w-3 h-3 text-emerald-600" />}
+                            onClick={() => {
+                              setActiveWhatsappModal({
+                                title: `Overdue Fee Reminder for ${student?.name}`,
+                                phone: fatherPhone,
+                                message: `Dear Parent, reminder that coaching fee of ₹${balance.toLocaleString('en-IN')} for ${student?.name} is overdue since ${dueDate} (${daysOverdue} days late) at ${currentOrg.name}. Please settle immediately via UPI: ${currentOrg.upiId}.`
+                              });
+                            }}
+                          >
+                            WhatsApp
+                          </ConsoleButton>
+
+                          <ConsoleButton
+                            variant="primary"
+                            size="xs"
+                            icon={<CreditCard className="w-3 h-3" />}
+                            onClick={() => {
+                              setSelectedInvoiceToCollect(inv.id);
+                              setShowCollectFeeModal(true);
+                            }}
+                          >
+                            Collect
+                          </ConsoleButton>
+
+                          <ConsoleButton
+                            variant="ghost"
+                            size="xs"
+                            icon={<QrCode className="w-3 h-3" />}
+                            onClick={() => setActiveUpiModalInvoice(inv)}
+                            title="Desk QR"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </ConsoleCard>
+            )}
             {pendingPaymentSubmissions.some(submission => submission.status === 'pending_verification') && (
               <ConsoleCard
                 title="UPI Reports Awaiting Verification"
@@ -2621,6 +3282,14 @@ export const AdminDashboard: React.FC = () => {
                       ...(!isPaid
                         ? [
                             {
+                              label: 'Record payment',
+                              icon: <CreditCard className="h-3.5 w-3.5 text-[var(--fb-status-success)]" />,
+                              onClick: () => {
+                                setSelectedInvoiceToCollect(inv.id);
+                                setShowCollectFeeModal(true);
+                              }
+                            },
+                            {
                               label: 'Counter UPI QR',
                               icon: <QrCode className="h-3.5 w-3.5" />,
                               onClick: () => setActiveUpiModalInvoice(inv)
@@ -2663,6 +3332,52 @@ export const AdminDashboard: React.FC = () => {
           keyExtractor={(inv) => inv.id}
           searchPlaceholder="Search invoices by student, roll no or number..."
           onSearchChange={setInvoiceSearch}
+          filterComponent={
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'all', label: 'All', count: invoices.length },
+                { id: 'pending', label: 'Pending dues', count: invoices.filter(i => i.status === 'pending' || i.status === 'partially_paid').length },
+                { id: 'overdue', label: 'Overdue', count: invoices.filter(i => i.status === 'overdue' || (i.status !== 'paid' && nextPaymentDueDate(i) < todayStr)).length },
+                { id: 'paid', label: 'Settled', count: invoices.filter(i => i.status === 'paid').length },
+                ...(pendingPaymentSubmissions.some(s => s.status === 'pending_verification')
+                  ? [{ id: 'verification', label: 'Needs verification', count: pendingPaymentSubmissions.filter(s => s.status === 'pending_verification').length }]
+                  : [])
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setInvoiceStatusFilter(tab.id as any)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                    invoiceStatusFilter === tab.id
+                      ? 'bg-[var(--fb-primary)] text-white shadow-xs'
+                      : 'bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)] hover:bg-[var(--fb-bg-surface-hover)]'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                    invoiceStatusFilter === tab.id
+                      ? 'bg-white/20 text-white'
+                      : 'bg-black/[0.06] dark:bg-white/[0.08] text-[var(--fb-text-secondary)]'
+                  }`}>
+                    {tab.count}
+                  </span>
+                </button>
+              ))}
+
+              {(invoiceSearch || invoiceStatusFilter !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInvoiceSearch('');
+                    setInvoiceStatusFilter('all');
+                  }}
+                  className="text-xs text-[var(--fb-primary)] hover:underline font-medium px-1 cursor-pointer ml-1"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          }
           toolbarActions={
             <div className="flex items-center gap-2">
               <ConsoleButton
@@ -2683,8 +3398,14 @@ export const AdminDashboard: React.FC = () => {
                 icon={<CreditCard className="w-3.5 h-3.5" />}
                 onClick={() => {
                   if (invoices.length > 0) {
-                    setSelectedInvoiceToCollect(invoices[0].id);
+                    const firstUnpaid = invoices.find(i => i.status !== 'paid') || invoices[0];
+                    setSelectedInvoiceToCollect(firstUnpaid.id);
                     setShowCollectFeeModal(true);
+                  } else {
+                    showToast('No invoices exist yet. Please generate an invoice first.', 'info');
+                    setGenStudentId(students[0]?.id || '');
+                    setGenDueDate(getIndiaDateString());
+                    setShowGenerateInvoiceModal(true);
                   }
                 }}
               >
@@ -2762,7 +3483,7 @@ export const AdminDashboard: React.FC = () => {
                         Date: {exam.examDate} · Max Marks: {exam.maxMarks}
                       </div>
                       {air && air.withAir > 0 && (
-                        <div className="text-[11px] text-[#1A73E8] dark:text-[#8AB4F8] mt-1 font-semibold">
+                        <div className="text-[11px] text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] mt-1 font-semibold">
                           All-India ranks imported for {air.withAir}/{air.total || air.withAir} learner(s)
                           {air.bestRank ? ` · Best AIR ${air.bestRank}` : ''}
                           {air.averagePercentile != null ? ` · Avg percentile ${air.averagePercentile}` : ''}
@@ -2777,9 +3498,9 @@ export const AdminDashboard: React.FC = () => {
                       />
                       {exam.isAllIndia && (
                         <ConsoleButton
-                          variant="blue"
+                          variant="secondary"
                           size="xs"
-                          icon={<Upload className="w-3 h-3" />}
+                          icon={<Upload className="w-3 h-3 text-[var(--fb-primary)]" />}
                           onClick={() => {
                             setAirExamId(exam.id);
                             setAirSheet('');
@@ -2955,7 +3676,7 @@ export const AdminDashboard: React.FC = () => {
                 >
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <div className="flex items-center space-x-2 text-[#1A73E8] dark:text-[#8AB4F8]">
+                      <div className="flex items-center space-x-2 text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)]">
                         <FolderOpen className="w-4 h-4" />
                         <span className="font-medium text-[11px] uppercase tracking-wider">{mat.type}</span>
                       </div>
@@ -2995,113 +3716,294 @@ export const AdminDashboard: React.FC = () => {
 
       {/* 12. TEACHERS DIRECTORY */}
       {!isStaff && currentModule === 'teachers' && (
-        <ConsoleCard
-          title="Faculty & Teachers Directory"
-          subtitle="Instructor profiles, assigned subjects, contact details, and teaching schedules"
-          action={
-            <div className="flex items-center gap-2">
-              <ConsoleButton
-                variant="secondary"
-                size="sm"
-                icon={<Sparkles className="w-3.5 h-3.5 text-[#FFA000]" />}
-                onClick={handleCleanDuplicates}
-                title="Merge duplicate faculty profiles & clean up redundant records"
-              >
-                Clean Up Duplicates
-              </ConsoleButton>
-              <ConsoleButton
-                variant="primary"
-                size="sm"
-                icon={<Plus className="w-3.5 h-3.5" />}
-                onClick={() => setShowAddTeacherModal(true)}
-              >
-                Add Faculty
-              </ConsoleButton>
+        <div className="space-y-4">
+          {/* Faculty KPI Quick Strip */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
+              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Total Faculty</div>
+              <div className="text-xl font-bold text-[#202124] dark:text-[#E8EAED] mt-0.5">{teachers.length}</div>
+              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Teaching instructors</div>
             </div>
-          }
-        >
-          {teachers.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <Users className="w-10 h-10 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
-              <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
-                No faculty added yet
-              </p>
-              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] max-w-sm mx-auto">
-                Add teaching faculty and assign them to batches and subjects.
-              </p>
-              <ConsoleButton
-                variant="primary"
-                size="sm"
-                icon={<Plus className="w-3.5 h-3.5" />}
-                onClick={() => setShowAddTeacherModal(true)}
-              >
-                Add First Faculty
-              </ConsoleButton>
+            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
+              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Subjects Taught</div>
+              <div className="text-xl font-bold text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] mt-0.5">
+                {availableTeacherSubjects.length}
+              </div>
+              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Distinct curriculums</div>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {teachers.map(t => (
-                <div
-                  key={t.id}
-                  className="p-4 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-[#F8F9FA] dark:bg-[#282A2C] space-y-3 text-xs flex flex-col justify-between"
+            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
+              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Batches Covered</div>
+              <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                {teacherAssignedBatchCount} <span className="text-xs font-normal text-[#5F6368] dark:text-[#9AA0A6]">/ {batches.length}</span>
+              </div>
+              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Batches with faculty</div>
+            </div>
+            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
+              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Active Faculty</div>
+              <div className="text-xl font-bold text-[#202124] dark:text-[#E8EAED] mt-0.5">
+                {teachers.filter(t => t.status !== 'on_leave').length}
+              </div>
+              <div className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5">On duty & available</div>
+            </div>
+          </div>
+
+          <ConsoleCard
+            title="Faculty & Teachers Directory"
+            subtitle="Instructor profiles, assigned subjects, contact details, and teaching schedules"
+            action={
+              <div className="flex items-center gap-2">
+                <ConsoleButton
+                  variant="secondary"
+                  size="sm"
+                  icon={<Sparkles className="w-3.5 h-3.5 text-[#FFA000]" />}
+                  onClick={handleCleanDuplicates}
+                  title="Merge duplicate faculty profiles & clean up redundant records"
                 >
-                  <div className="space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center space-x-3">
-                        <StudentAvatar src={t.avatar} name={t.name} size="md" />
-                        <div>
-                          <div className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED]">{t.name}</div>
-                          <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">{t.qualification}</div>
-                        </div>
-                      </div>
-                      <span className="font-mono text-[9px] text-[#1A73E8] dark:text-[#8AB4F8] bg-[#E8F0FE] dark:bg-[#1E3A5F] px-1.5 py-0.5 rounded border border-[#1A73E8]/20 dark:border-[#8AB4F8]/20 whitespace-nowrap">
-                        UID: {t.userId || t.id}
-                      </span>
+                  Clean Up Duplicates
+                </ConsoleButton>
+                <ConsoleButton
+                  variant="primary"
+                  size="sm"
+                  icon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => setShowAddTeacherModal(true)}
+                >
+                  Add Faculty
+                </ConsoleButton>
+              </div>
+            }
+          >
+            {teachers.length === 0 ? (
+              <div className="py-12 text-center space-y-3">
+                <Users className="w-10 h-10 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
+                <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
+                  No faculty added yet
+                </p>
+                <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] max-w-sm mx-auto">
+                  Add teaching faculty and assign them to batches and subjects.
+                </p>
+                <ConsoleButton
+                  variant="primary"
+                  size="sm"
+                  icon={<Plus className="w-3.5 h-3.5" />}
+                  onClick={() => setShowAddTeacherModal(true)}
+                >
+                  Add First Faculty
+                </ConsoleButton>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* Search & Subject Filter Toolbar */}
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pb-2 border-b border-[#DADCE0] dark:border-[#3C4043]">
+                  <div className="flex flex-1 items-center gap-2 flex-wrap">
+                    <div className="relative flex-1 min-w-[200px] max-w-md">
+                      <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#5F6368] dark:text-[#9AA0A6] pointer-events-none" />
+                      <input
+                        type="text"
+                        placeholder="Search faculty by name, phone, qualification, subject..."
+                        value={teacherSearch}
+                        onChange={e => setTeacherSearch(e.target.value)}
+                        className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] text-[#202124] dark:text-[#E8EAED] placeholder-[#5F6368] focus:outline-none focus:ring-1 focus:ring-[var(--fb-primary)]"
+                      />
                     </div>
-
-                    <div className="space-y-1 text-[#5F6368] dark:text-[#9AA0A6] pt-2 border-t border-[#DADCE0]/60 dark:border-[#3C4043]">
-                      <div>Subjects: <strong className="text-[#202124] dark:text-white">{t.subjects.join(', ')}</strong></div>
-                      <div>Phone: <span className="font-mono text-[#202124] dark:text-white">{t.phone}</span></div>
-                      <div>Assigned Batches: <strong className="text-[#202124] dark:text-white">{t.assignedBatchIds.length} batch(es)</strong></div>
-                    </div>
+                    {availableTeacherSubjects.length > 0 && (
+                      <select
+                        aria-label="Filter faculty by subject"
+                        value={teacherSubjectFilter}
+                        onChange={e => setTeacherSubjectFilter(e.target.value)}
+                        className="text-xs px-2.5 py-1.5 rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] text-[#202124] dark:text-[#E8EAED] focus:outline-none focus:ring-1 focus:ring-[var(--fb-primary)]"
+                      >
+                        <option value="all">All Subjects ({availableTeacherSubjects.length})</option>
+                        {availableTeacherSubjects.map(sub => (
+                          <option key={sub} value={sub}>{sub}</option>
+                        ))}
+                      </select>
+                    )}
                   </div>
-
-                  <div className="pt-2 border-t border-[#DADCE0]/60 dark:border-[#3C4043] flex items-center justify-between gap-2">
-                    <ConsoleButton
-                      variant="danger"
-                      size="xs"
-                      icon={<Trash2 className="w-3 h-3 text-[#D93025]" />}
-                      onClick={() => setTeacherToVacate(t)}
-                    >
-                      Vacate Faculty
-                    </ConsoleButton>
-                    <ConsoleButton
-                      variant="secondary"
-                      size="xs"
-                      icon={<UserCheck className="w-3 h-3 text-[#1A73E8]" />}
+                  {(teacherSearch.trim() || teacherSubjectFilter !== 'all') && (
+                    <button
+                      type="button"
                       onClick={() => {
-                        const teacherUser: User = {
-                          id: t.id,
-                          name: t.name,
-                          email: t.email,
-                          phone: t.phone,
-                          avatar: t.avatar,
-                          role: 'TEACHER',
-                          orgId: currentOrg.id,
-                          qualification: t.qualification,
-                          subjects: t.subjects
-                        };
-                        setEditingPerson(teacherUser);
+                        setTeacherSearch('');
+                        setTeacherSubjectFilter('all');
                       }}
+                      className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline whitespace-nowrap self-end sm:self-center"
                     >
-                      Edit Profile
-                    </ConsoleButton>
-                  </div>
+                      Clear filters
+                    </button>
+                  )}
                 </div>
-              ))}
-            </div>
-          )}
-        </ConsoleCard>
+
+                {/* Faculty Card Grid or Empty Search */}
+                {filteredTeachers.length === 0 ? (
+                  <div className="py-10 text-center space-y-2 border border-dashed border-[#DADCE0] dark:border-[#3C4043] rounded-xl bg-[#F8F9FA]/50 dark:bg-[#282A2C]/50">
+                    <Users className="w-8 h-8 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
+                    <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
+                      No faculty match your filters
+                    </p>
+                    <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6]">
+                      Try adjusting your search keyword or subject filter.
+                    </p>
+                    <div className="pt-2">
+                      <ConsoleButton
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => {
+                          setTeacherSearch('');
+                          setTeacherSubjectFilter('all');
+                        }}
+                      >
+                        Reset Filters
+                      </ConsoleButton>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {filteredTeachers.map(t => {
+                      const cleanPhone = t.phone ? t.phone.replace(/[^0-9]/g, '').slice(-10) : '';
+                      const assignedBatches = (t.assignedBatchIds || [])
+                        .map(bId => batches.find(b => b.id === bId))
+                        .filter(Boolean) as Batch[];
+
+                      return (
+                        <div
+                          key={t.id}
+                          className="p-4 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-[#F8F9FA] dark:bg-[#282A2C] space-y-3 text-xs flex flex-col justify-between hover:border-[var(--fb-primary)]/40 transition-colors"
+                        >
+                          <div className="space-y-3">
+                            {/* Header: Avatar, Name, Qualification, UID */}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center space-x-3">
+                                <StudentAvatar src={t.avatar} name={t.name} size="md" />
+                                <div>
+                                  <div className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED]">{t.name}</div>
+                                  <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">{t.qualification || 'Faculty Member'}</div>
+                                </div>
+                              </div>
+                              <span className="font-mono text-[9px] text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] bg-[var(--fb-primary)]/10 dark:bg-[var(--fb-primary)]/20 px-1.5 py-0.5 rounded border border-[var(--fb-primary)]/20 whitespace-nowrap">
+                                UID: {t.userId || t.id.slice(0, 8)}
+                              </span>
+                            </div>
+
+                            {/* Subjects Chips */}
+                            <div className="pt-2 border-t border-[#DADCE0]/60 dark:border-[#3C4043] space-y-1">
+                              <div className="text-[10px] uppercase font-bold tracking-wider text-[#5F6368] dark:text-[#9AA0A6]">
+                                Subjects
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {t.subjects && t.subjects.length > 0 ? (
+                                  t.subjects.map(sub => (
+                                    <span
+                                      key={sub}
+                                      className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300 border border-blue-200 dark:border-blue-800/50"
+                                    >
+                                      {sub}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] italic">No subjects specified</span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Assigned Batches Chips */}
+                            <div className="space-y-1">
+                              <div className="text-[10px] uppercase font-bold tracking-wider text-[#5F6368] dark:text-[#9AA0A6]">
+                                Assigned Batches ({assignedBatches.length})
+                              </div>
+                              <div className="flex flex-wrap gap-1">
+                                {assignedBatches.length > 0 ? (
+                                  assignedBatches.map(b => (
+                                    <span
+                                      key={b.id}
+                                      title={b.timeSlot ? `Time: ${b.timeSlot}${b.classroom ? ` · Room: ${b.classroom}` : ''}` : undefined}
+                                      className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-white dark:bg-[#1E1F20] text-[#202124] dark:text-[#E8EAED] border border-[#DADCE0] dark:border-[#3C4043]"
+                                    >
+                                      {b.name}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] italic">No batches assigned yet</span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Contact & Schedule Shortcuts */}
+                            <div className="pt-2 border-t border-[#DADCE0]/60 dark:border-[#3C4043] flex items-center gap-1.5 flex-wrap">
+                              {cleanPhone && (
+                                <a
+                                  href={`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(`Hello ${t.name} sir/ma'am, `)}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors border border-emerald-200 dark:border-emerald-800/60"
+                                  title={`WhatsApp ${t.name}`}
+                                >
+                                  <MessageSquare className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                  <span>WhatsApp</span>
+                                </a>
+                              )}
+                              {cleanPhone && (
+                                <a
+                                  href={`tel:${cleanPhone}`}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[#202124] dark:text-[#E8EAED] bg-white dark:bg-[#1E1F20] hover:bg-[#F1F3F4] dark:hover:bg-[#282A2C] transition-colors border border-[#DADCE0] dark:border-[#3C4043]"
+                                  title={`Call ${t.phone}`}
+                                >
+                                  <Phone className="w-3 h-3 text-[#5F6368] dark:text-[#9AA0A6]" />
+                                  <span>{t.phone}</span>
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setCurrentModule('timetable')}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] bg-[var(--fb-primary)]/10 hover:bg-[var(--fb-primary)]/20 transition-colors border border-[var(--fb-primary)]/20"
+                                title="View timetable schedule"
+                              >
+                                <Calendar className="w-3 h-3" />
+                                <span>Schedule</span>
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Footer: Vacate & Edit */}
+                          <div className="pt-2 border-t border-[#DADCE0]/60 dark:border-[#3C4043] flex items-center justify-between gap-2">
+                            <ConsoleButton
+                              variant="danger"
+                              size="xs"
+                              icon={<Trash2 className="w-3 h-3 text-[#D93025]" />}
+                              onClick={() => setTeacherToVacate(t)}
+                            >
+                              Vacate Faculty
+                            </ConsoleButton>
+                            <ConsoleButton
+                              variant="secondary"
+                              size="xs"
+                              icon={<UserCheck className="w-3 h-3 text-[var(--fb-primary)]" />}
+                              onClick={() => {
+                                const teacherUser: User = {
+                                  id: t.id,
+                                  name: t.name,
+                                  email: t.email,
+                                  phone: t.phone,
+                                  avatar: t.avatar,
+                                  role: 'TEACHER',
+                                  orgId: currentOrg.id,
+                                  qualification: t.qualification,
+                                  subjects: t.subjects
+                                };
+                                setEditingPerson(teacherUser);
+                              }}
+                            >
+                              Edit Profile
+                            </ConsoleButton>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </ConsoleCard>
+        </div>
       )}
 
       {/* 13. PARENTS DIRECTORY */}
@@ -3154,7 +4056,7 @@ export const AdminDashboard: React.FC = () => {
                   <ConsoleButton
                     variant="secondary"
                     size="xs"
-                    icon={<UserCheck className="w-3 h-3 text-[#1A73E8]" />}
+                    icon={<UserCheck className="w-3 h-3 text-[var(--fb-primary)]" />}
                     onClick={() => {
                       const parentUser: User = {
                         // The parent's real Firebase Auth UID when a login exists,
@@ -3652,15 +4554,15 @@ export const AdminDashboard: React.FC = () => {
             }
           >
             <div className="space-y-4 text-xs">
-              <div className="p-3.5 bg-blue-50 dark:bg-blue-950/30 rounded-xl border border-blue-200 dark:border-blue-900/40 space-y-2">
+              <div className="p-3.5 bg-amber-500/10 dark:bg-amber-500/15 rounded-xl border border-amber-500/25 dark:border-amber-500/30 space-y-2">
                 <div className="flex items-center justify-between">
-                  <div className="font-bold text-sm text-blue-900 dark:text-blue-200 flex items-center gap-2">
-                    <UserCheck className="w-4 h-4 text-[#1A73E8]" />
+                  <div className="font-bold text-sm text-amber-950 dark:text-amber-200 flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                     <span>Front Desk Counter Executive</span>
                   </div>
                   <StatusChip label="LIMITED ACCESS" variant="info" size="xs" />
                 </div>
-                <p className="text-[#5F6368] dark:text-blue-300/80 leading-relaxed text-[11px]">
+                <p className="text-amber-900/80 dark:text-amber-300/80 leading-relaxed text-[11px]">
                   Do not share a default password. Create each staff member&apos;s account with a unique password before granting front desk access. Financial profit/loss, faculty management, and system settings remain strictly protected.
                 </p>
               </div>
@@ -3675,7 +4577,7 @@ export const AdminDashboard: React.FC = () => {
 
                 <div className="p-3 bg-white dark:bg-[#282A2C] rounded-xl border border-[#DADCE0] dark:border-[#3C4043] space-y-1">
                   <span className="text-[10px] uppercase font-bold text-[#5F6368] dark:text-[#9AA0A6]">Counter Route</span>
-                  <div className="font-mono font-semibold text-xs text-[#1A73E8] dark:text-[#8AB4F8] truncate">
+                  <div className="font-mono font-semibold text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] truncate">
                     /admin/{currentOrg.id}
                   </div>
                 </div>
@@ -3743,7 +4645,7 @@ export const AdminDashboard: React.FC = () => {
                               ? 'bg-[#F9AB00]'
                               : row.tone === 'empty'
                                 ? 'bg-[#9AA0A6]/40'
-                                : 'bg-[#1A73E8]'
+                                : 'bg-[var(--fb-primary)]'
                         }`}
                         style={{ width: `${row.tone === 'empty' ? 4 : Math.max(row.pct, 0)}%` }}
                       />
@@ -3863,7 +4765,7 @@ export const AdminDashboard: React.FC = () => {
                           href={purchase.url}
                           target="_blank"
                           rel="noreferrer"
-                          className="w-full py-2 bg-[#1A73E8] hover:bg-[#1765CC] text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-md shadow-blue-700/20 cursor-pointer"
+                          className="w-full py-2 bg-[var(--fb-primary)] hover:bg-[var(--fb-primary-hover)] text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-md shadow-indigo-700/20 cursor-pointer"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           <span>Pay ₹{(purchase.amount || sku.priceMonthly).toLocaleString('en-IN')} via link</span>
@@ -3873,7 +4775,7 @@ export const AdminDashboard: React.FC = () => {
                           type="button"
                           onClick={() => void handleBuySku(sku.id)}
                           disabled={rzpBusy}
-                          className="w-full py-2 border border-[#1A73E8]/40 text-[#1A73E8] dark:text-[#8AB4F8] rounded-xl text-xs font-bold transition hover:bg-[#1A73E8]/10 disabled:opacity-50 flex items-center justify-center space-x-1.5 cursor-pointer"
+                          className="w-full py-2 border border-[var(--fb-primary)]/40 text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] rounded-xl text-xs font-bold transition hover:bg-[var(--fb-primary)]/10 disabled:opacity-50 flex items-center justify-center space-x-1.5 cursor-pointer"
                         >
                           {rzpBusy ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -4010,7 +4912,7 @@ export const AdminDashboard: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowAdmissionPasswords(v => !v)}
-                    className="text-[11px] text-[#1A73E8] hover:underline cursor-pointer font-medium"
+                    className="text-[11px] text-[var(--fb-primary)] hover:underline cursor-pointer font-medium"
                   >
                     {showAdmissionPasswords ? 'Hide' : 'Show'}
                   </button>
@@ -4397,10 +5299,10 @@ export const AdminDashboard: React.FC = () => {
               </div>
 
               {/* G5 — Razorpay payment link (auto-reconcile) */}
-              <div className="rounded-xl border border-[#1A73E8]/30 bg-[#1A73E8]/[0.04] dark:bg-[#1A73E8]/10 p-3 space-y-2">
+              <div className="rounded-xl border border-[var(--fb-primary)]/30 bg-[var(--fb-primary)]/5 dark:bg-[var(--fb-primary)]/10 p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-[#202124] dark:text-[#E8EAED] flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-[#1A73E8]" />
+                    <Zap className="w-3.5 h-3.5 text-[var(--fb-primary)]" />
                     Razorpay auto-reconcile
                   </span>
                   <span className="text-[10px] font-semibold text-[#5F6368] dark:text-[#9AA0A6]">
@@ -4416,7 +5318,7 @@ export const AdminDashboard: React.FC = () => {
                     href={activePaymentLink.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="w-full py-2 bg-[#1A73E8] hover:bg-[#1765CC] text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-md shadow-blue-700/20 cursor-pointer"
+                    className="w-full py-2 bg-[var(--fb-primary)] hover:bg-[var(--fb-primary-hover)] text-white rounded-xl text-xs font-bold transition flex items-center justify-center space-x-1.5 shadow-md shadow-indigo-700/20 cursor-pointer"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     <span>
@@ -4433,7 +5335,7 @@ export const AdminDashboard: React.FC = () => {
                     type="button"
                     onClick={() => void handleRequestPaymentLink()}
                     disabled={rzpBusy}
-                    className="w-full py-2 border border-[#1A73E8]/40 text-[#1A73E8] dark:text-[#8AB4F8] rounded-xl text-xs font-bold transition hover:bg-[#1A73E8]/10 disabled:opacity-50 flex items-center justify-center space-x-1.5 cursor-pointer"
+                    className="w-full py-2 border border-[var(--fb-primary)]/40 text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] rounded-xl text-xs font-bold transition hover:bg-[var(--fb-primary)]/10 disabled:opacity-50 flex items-center justify-center space-x-1.5 cursor-pointer"
                   >
                     {rzpBusy ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -4518,17 +5420,29 @@ export const AdminDashboard: React.FC = () => {
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
             transition={{ type: 'spring', stiffness: 420, damping: 30, mass: 0.7 }}
           >
-            <h3 className="font-google-sans font-bold text-base text-[#202124] dark:text-[#E8EAED]">
+            <h3 className="font-display font-bold text-base text-[var(--fb-text-primary)]">
               Generate Fee Invoice
             </h3>
             <form onSubmit={handleGenerateInvoice} className="space-y-3 text-xs">
               <div>
-                <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Student</label>
+                <label className="block text-[var(--fb-text-secondary)] font-medium mb-1">Student</label>
                 <select
                   required
                   value={genStudentId}
-                  onChange={e => setGenStudentId(e.target.value)}
-                  className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5 font-medium"
+                  onChange={e => {
+                    const selectedId = e.target.value;
+                    setGenStudentId(selectedId);
+                    const selectedStudent = students.find(s => s.id === selectedId);
+                    if (selectedStudent) {
+                      const studentBatches = batches.filter(b => selectedStudent.batchIds?.includes(b.id));
+                      const batchFeeSum = studentBatches.reduce((sum, b) => sum + (b.feeAmountMonthly || 0), 0);
+                      if (batchFeeSum > 0) {
+                        setGenAmount(batchFeeSum);
+                        setGenTitle(`Monthly Coaching Fee — ${selectedStudent.classGrade}`);
+                      }
+                    }
+                  }}
+                  className="w-full border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] rounded-lg p-2.5 font-medium focus:ring-1 focus:ring-[var(--fb-primary)]"
                 >
                   <option value="">Select student…</option>
                   {students.filter(s => s.status !== 'inactive').map(s => (
@@ -4539,88 +5453,88 @@ export const AdminDashboard: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Invoice Title</label>
+                  <label className="block text-[var(--fb-text-secondary)] font-medium mb-1">Invoice Title</label>
                   <input
                     type="text"
                     placeholder="e.g. Term Fee — Class 10"
                     value={genTitle}
                     onChange={e => setGenTitle(e.target.value)}
-                    className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
+                    className="w-full border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] rounded-lg p-2.5 focus:ring-1 focus:ring-[var(--fb-primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Month / Period</label>
+                  <label className="block text-[var(--fb-text-secondary)] font-medium mb-1">Month / Period</label>
                   <input
                     type="text"
                     value={genMonthYear}
                     onChange={e => setGenMonthYear(e.target.value)}
-                    className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
+                    className="w-full border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] rounded-lg p-2.5 focus:ring-1 focus:ring-[var(--fb-primary)]"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Gross (₹)</label>
+                  <label className="block text-[var(--fb-text-secondary)] font-medium mb-1">Gross (₹)</label>
                   <input
                     type="number"
                     min={0}
                     value={genAmount}
                     onChange={e => setGenAmount(Number(e.target.value))}
-                    className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5 font-bold"
+                    className="w-full border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] rounded-lg p-2.5 font-bold focus:ring-1 focus:ring-[var(--fb-primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Discount (₹)</label>
+                  <label className="block text-[var(--fb-text-secondary)] font-medium mb-1">Discount (₹)</label>
                   <input
                     type="number"
                     min={0}
                     value={genDiscount}
                     onChange={e => setGenDiscount(Number(e.target.value))}
-                    className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
+                    className="w-full border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] rounded-lg p-2.5 focus:ring-1 focus:ring-[var(--fb-primary)]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">First Due</label>
+                  <label className="block text-[var(--fb-text-secondary)] font-medium mb-1">First Due</label>
                   <input
                     type="date"
                     value={genDueDate}
                     onChange={e => setGenDueDate(e.target.value)}
-                    className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
+                    className="w-full border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] rounded-lg p-2.5 focus:ring-1 focus:ring-[var(--fb-primary)]"
                   />
                 </div>
               </div>
 
-              <div className="rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-[#F8F9FA] dark:bg-[#282A2C] p-3 space-y-3">
+              <div className="rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)] p-3 space-y-3">
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
-                  <span className="font-semibold text-[#202124] dark:text-[#E8EAED]">Split into instalments</span>
+                  <span className="font-semibold text-[var(--fb-text-primary)]">Split into instalments</span>
                   <input
                     type="checkbox"
                     checked={genSplit}
                     onChange={e => setGenSplit(e.target.checked)}
-                    className="w-4 h-4 accent-[#1A73E8]"
+                    className="w-4 h-4 accent-[var(--fb-primary)]"
                   />
                 </label>
                 {genSplit && (
                   <>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">No. of instalments</label>
+                        <label className="block text-[var(--fb-text-secondary)] font-medium mb-1">No. of instalments</label>
                         <input
                           type="number"
                           min={MIN_INSTALLMENTS}
                           max={MAX_INSTALLMENTS}
                           value={genCount}
                           onChange={e => setGenCount(Math.min(MAX_INSTALLMENTS, Math.max(MIN_INSTALLMENTS, Number(e.target.value) || MIN_INSTALLMENTS)))}
-                          className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5 font-bold"
+                          className="w-full border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] rounded-lg p-2.5 font-bold focus:ring-1 focus:ring-[var(--fb-primary)]"
                         />
                       </div>
                       <div>
-                        <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Spacing</label>
+                        <label className="block text-[var(--fb-text-secondary)] font-medium mb-1">Spacing</label>
                         <select
                           value={genIntervalDays}
                           onChange={e => setGenIntervalDays(Number(e.target.value))}
-                          className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5 font-medium"
+                          className="w-full border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] text-[var(--fb-text-primary)] rounded-lg p-2.5 font-medium focus:ring-1 focus:ring-[var(--fb-primary)]"
                         >
                           {INSTALLMENT_INTERVAL_PRESETS.map(preset => (
                             <option key={preset.days} value={preset.days}>{preset.label}</option>
@@ -4629,17 +5543,17 @@ export const AdminDashboard: React.FC = () => {
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <div className="text-[10px] font-bold uppercase tracking-wide text-[#5F6368] dark:text-[#9AA0A6]">Plan preview</div>
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-[var(--fb-text-muted)]">Plan preview</div>
                       {buildInstallments(
                         Math.max(0, Math.round(((Number(genAmount) || 0) - (Number(genDiscount) || 0)) * 100) / 100),
                         genCount,
                         genDueDate || getIndiaDateString(),
                         genIntervalDays
                       ).map(inst => (
-                        <div key={inst.id} className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-[#1E1F20] border border-[#DADCE0] dark:border-[#3C4043] px-3 py-2">
-                          <span className="font-semibold text-[#202124] dark:text-[#E8EAED]">{inst.label}</span>
-                          <span className="font-mono font-bold text-[#202124] dark:text-[#E8EAED]">₹{inst.amount.toLocaleString('en-IN')}</span>
-                          <span className="text-[#5F6368] dark:text-[#9AA0A6]">Due {inst.dueDate}</span>
+                        <div key={inst.id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] px-3 py-2">
+                          <span className="font-semibold text-[var(--fb-text-primary)]">{inst.label}</span>
+                          <span className="font-mono font-bold text-[var(--fb-text-primary)]">₹{inst.amount.toLocaleString('en-IN')}</span>
+                          <span className="text-[var(--fb-text-secondary)]">Due {inst.dueDate}</span>
                         </div>
                       ))}
                     </div>
@@ -4647,7 +5561,7 @@ export const AdminDashboard: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex justify-end space-x-2 pt-3 border-t border-[#DADCE0] dark:border-[#3C4043]">
+              <div className="flex justify-end space-x-2 pt-3 border-t border-[var(--fb-border)]">
                 <ConsoleButton type="button" variant="ghost" onClick={() => setShowGenerateInvoiceModal(false)}>
                   Cancel
                 </ConsoleButton>
@@ -5040,7 +5954,7 @@ export const AdminDashboard: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-[#5F6368] dark:text-[#9AA0A6]">User ID (UID):</span>
-                <span className="font-mono text-[#1A73E8] dark:text-[#8AB4F8]">{teacherToVacate.userId || teacherToVacate.id}</span>
+                <span className="font-mono text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)]">{teacherToVacate.userId || teacherToVacate.id}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#5F6368] dark:text-[#9AA0A6]">Active Batches:</span>
@@ -5116,7 +6030,7 @@ export const AdminDashboard: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-[#5F6368] dark:text-[#9AA0A6]">User ID (UID):</span>
-                <span className="font-mono text-[#1A73E8] dark:text-[#8AB4F8]">{studentToVacate.userId || studentToVacate.id}</span>
+                <span className="font-mono text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)]">{studentToVacate.userId || studentToVacate.id}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[#5F6368] dark:text-[#9AA0A6]">Class / Grade:</span>

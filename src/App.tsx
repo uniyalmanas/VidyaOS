@@ -85,7 +85,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
                   this.setState({ hasError: false, error: null });
                   window.location.href = '/admin';
                 }}
-                className="flex-1 py-2.5 bg-gradient-to-r from-[#0071E3] via-[#0A84FF] to-[#005ECF] text-white rounded-xl text-xs font-bold shadow-md hover:opacity-95 transition cursor-pointer"
+                className="flex-1 py-2.5 bg-[var(--fb-primary)] hover:bg-[var(--fb-primary-hover)] text-white rounded-xl text-xs font-bold shadow-md hover:opacity-95 transition cursor-pointer"
               >
                 Go to Admin Dashboard
               </button>
@@ -540,16 +540,16 @@ const MainView: React.FC = () => {
             className="hidden md:flex fixed bottom-3 right-4 z-30 bg-white/95 dark:bg-[#1C1C1E]/95 text-[#1D1D1F] dark:text-[#F5F5F7] backdrop-blur-2xl px-4 py-2.5 rounded-full shadow-[0_4px_24px_rgba(0,0,0,0.08)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.5)] border border-black/[0.08] dark:border-white/[0.1] items-center space-x-2 text-xs font-semibold hover:shadow-2xl transition cursor-pointer"
             title="Expand Super Admin Impersonation Bar"
           >
-            <span className="w-2 h-2 rounded-full bg-[#2997FF] animate-pulse"></span>
-            <span>Super Admin Sandbox: <strong className="text-[#0071E3] dark:text-[#5AC8FA]">{currentUser.role.replace('_', ' ')}</strong></span>
+            <span className="w-2 h-2 rounded-full bg-[var(--fb-primary)] animate-pulse"></span>
+            <span>Super Admin Sandbox: <strong className="text-[var(--fb-primary)]">{currentUser.role.replace('_', ' ')}</strong></span>
             <ChevronUp className="w-3.5 h-3.5 text-[#86868B]" />
           </button>
         ) : (
           <div
             className="hidden md:flex fixed bottom-3 left-1/2 -translate-x-1/2 z-30 bg-white/95 dark:bg-[#1C1C1E]/95 text-[#1D1D1F] dark:text-[#F5F5F7] backdrop-blur-2xl px-3.5 py-2 rounded-full shadow-[0_4px_24px_rgba(0,0,0,0.08)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.5)] border border-black/[0.08] dark:border-white/[0.1] items-center space-x-1.5 text-xs max-w-[95vw] overflow-x-auto"
           >
-            <span className="text-[10px] uppercase font-extrabold text-[#0071E3] dark:text-[#5AC8FA] pl-1 hidden sm:inline flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#2997FF] animate-pulse"></span>
+            <span className="text-[10px] uppercase font-extrabold text-[var(--fb-primary)] pl-1 hidden sm:inline flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-[var(--fb-primary)] animate-pulse"></span>
               Super Admin Sandbox:
             </span>
 
@@ -561,7 +561,7 @@ const MainView: React.FC = () => {
                     onClick={() => handleRoleSelect('PLATFORM_OWNER')}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer tooltip-top ${
                       activeRole === 'PLATFORM_OWNER'
-                        ? 'bg-[#0071E3] text-white font-bold shadow-xs'
+                        ? 'bg-[var(--fb-primary)] text-white font-bold shadow-xs'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]'
                     }`}
                     data-tooltip="SaaS Master Platform Console (/owner)"
@@ -575,7 +575,7 @@ const MainView: React.FC = () => {
                     onClick={() => handleRoleSelect('CENTER_ADMIN')}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer tooltip-top ${
                       activeRole === 'CENTER_ADMIN'
-                        ? 'bg-gradient-to-r from-[#0071E3] to-[#005ECF] text-white font-bold shadow-xs'
+                        ? 'bg-[var(--fb-primary)] text-white font-bold shadow-xs'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]'
                     }`}
                     data-tooltip="Center Operations & Finance (/admin)"
@@ -589,7 +589,7 @@ const MainView: React.FC = () => {
                     onClick={() => handleRoleSelect('STAFF')}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer tooltip-top ${
                       activeRole === 'STAFF'
-                        ? 'bg-[#0071E3] text-white font-bold shadow-xs'
+                        ? 'bg-[var(--fb-primary)] text-white font-bold shadow-xs'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]'
                     }`}
                     data-tooltip="Front Desk Counter & Reception (/admin)"
@@ -603,7 +603,7 @@ const MainView: React.FC = () => {
                     onClick={() => handleRoleSelect('TEACHER')}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer tooltip-top ${
                       activeRole === 'TEACHER'
-                        ? 'bg-[#2997FF] text-white font-bold shadow-xs'
+                        ? 'bg-amber-600 text-white font-bold shadow-xs'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]'
                     }`}
                     data-tooltip="Faculty Attendance & Marks (/teacher)"
@@ -631,7 +631,7 @@ const MainView: React.FC = () => {
                     onClick={() => handleRoleSelect('STUDENT')}
                     className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer tooltip-top ${
                       activeRole === 'STUDENT'
-                        ? 'bg-[#AF52DE] text-white font-bold shadow-xs'
+                        ? 'bg-cyan-600 text-white font-bold shadow-xs'
                         : 'text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7] hover:bg-black/[0.04] dark:hover:bg-white/[0.08]'
                     }`}
                     data-tooltip="Student Study Workspace (/student)"

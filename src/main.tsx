@@ -28,18 +28,27 @@ if (!import.meta.env.DEV) {
   }
 }
 
-// Register PWA Service Worker for offline resilience
+// Register PWA Service Worker for offline resilience only in production.
+// In dev, unregister any active service worker so localhost refreshes directly from the network.
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').then(
-      (registration) => {
-        console.log('VidyaOS PWA Service Worker registered successfully:', registration.scope);
-      },
-      (error) => {
-        console.warn('VidyaOS PWA Service Worker registration failed:', error);
+  if (import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').then(
+        (registration) => {
+          console.log('VidyaOS PWA Service Worker registered successfully:', registration.scope);
+        },
+        (error) => {
+          console.warn('VidyaOS PWA Service Worker registration failed:', error);
+        }
+      );
+    });
+  } else {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      for (const registration of registrations) {
+        registration.unregister();
       }
-    );
-  });
+    });
+  }
 }
 
 createRoot(document.getElementById('root')!).render(<App />);
