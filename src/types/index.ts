@@ -87,6 +87,7 @@ export interface User {
   name: string;
   phone: string;
   email: string;
+  integerId?: number;
   avatar?: string;
   branchId?: string;
   linkedStudentIds?: string[]; // For parents
@@ -119,6 +120,7 @@ export interface Student {
   id: string;
   orgId: string;
   branchId: string;
+  integerId?: number; // Unique sequential integer ID starting from 1 (e.g. 1, 2, 3...)
   enrollmentNo: string;
   rollNo: string;
   name: string;
@@ -151,6 +153,7 @@ export interface Teacher {
   orgId: string;
   branchId: string;
   userId: string;
+  integerId?: number; // Unique sequential integer ID starting from 1 (e.g. 1, 2, 3...)
   name: string;
   phone: string;
   email: string;

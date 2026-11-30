@@ -710,7 +710,9 @@ export const AdminDashboard: React.FC = () => {
         s.name.toLowerCase().includes(query) ||
         s.enrollmentNo.toLowerCase().includes(query) ||
         s.phone.includes(query) ||
-        (s.rollNo && s.rollNo.toLowerCase().includes(query));
+        (s.rollNo && s.rollNo.toLowerCase().includes(query)) ||
+        (s.integerId && String(s.integerId) === query) ||
+        (s.integerId && `student #${s.integerId}`.toLowerCase().includes(query));
       const matchesBatch = selectedBatchFilter === 'all' || s.batchIds.includes(selectedBatchFilter);
       const matchesGrade = selectedGradeFilter === 'all' || s.classGrade === selectedGradeFilter;
       
@@ -876,6 +878,8 @@ export const AdminDashboard: React.FC = () => {
         (t.phone && t.phone.toLowerCase().includes(q)) ||
         (t.email && t.email.toLowerCase().includes(q)) ||
         (t.qualification && t.qualification.toLowerCase().includes(q)) ||
+        (t.integerId && String(t.integerId) === q) ||
+        (t.integerId && `faculty #${t.integerId}`.toLowerCase().includes(q)) ||
         t.subjects?.some(s => s.toLowerCase().includes(q));
 
       const matchesSubject = teacherSubjectFilter === 'all' ||
@@ -1094,10 +1098,16 @@ export const AdminDashboard: React.FC = () => {
 
       // Step 2: create the student record. Fields the admission form does not collect
       // stay empty rather than being filled with placeholder people/places.
-      const orgStudentCount = students.filter(s => s.orgId === currentOrg.id).length;
+      const orgStudents = students.filter(s => s.orgId === currentOrg.id);
+      const nextStudentIntegerId = orgStudents.reduce((max, s) => {
+        const val = s.integerId || (s.rollNo && /^\d+$/.test(s.rollNo) ? parseInt(s.rollNo, 10) : 0);
+        return Math.max(max, val || 0);
+      }, 0) + 1;
+
       const newStudent = addStudent({
         branchId: currentOrg.branches[0]?.id || 'branch-1',
-        rollNo: `${stClass.replace('Class ', '').trim()}-${String(orgStudentCount + 1).padStart(2, '0')}`,
+        integerId: nextStudentIntegerId,
+        rollNo: String(nextStudentIntegerId),
         name: stName.trim(),
         gender: stGender,
         classGrade: stClass,
@@ -2335,7 +2345,9 @@ export const AdminDashboard: React.FC = () => {
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium text-[var(--fb-text-primary)]">{s.name}</div>
                       <div className="flex min-w-0 items-center gap-1.5 truncate text-[11px] text-[var(--fb-text-secondary)]">
-                        <span className="flex-shrink-0">Roll {s.rollNo}</span>
+                        <span className="flex-shrink-0 font-mono font-bold text-[10px] text-[var(--fb-primary)] bg-[var(--fb-primary)]/10 px-1.5 py-0.5 rounded border border-[var(--fb-primary)]/20">
+                          Student #{s.integerId || s.rollNo}
+                        </span>
                         <span className="text-[var(--fb-text-muted)]">·</span>
                         <span
                           className="truncate font-mono"
@@ -4034,9 +4046,14 @@ export const AdminDashboard: React.FC = () => {
                                   <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">{t.qualification || 'Faculty Member'}</div>
                                 </div>
                               </div>
-                              <span className="font-mono text-[9px] text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] bg-[var(--fb-primary)]/10 dark:bg-[var(--fb-primary)]/20 px-1.5 py-0.5 rounded border border-[var(--fb-primary)]/20 whitespace-nowrap">
-                                UID: {t.userId || t.id.slice(0, 8)}
-                              </span>
+                              <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                                <span className="font-mono font-bold text-[10px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                                  Faculty #{t.integerId || (filteredTeachers.indexOf(t) + 1)}
+                                </span>
+                                <span className="font-mono text-[9px] text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] bg-[var(--fb-primary)]/10 dark:bg-[var(--fb-primary)]/20 px-1.5 py-0.5 rounded border border-[var(--fb-primary)]/20 whitespace-nowrap">
+                                  UID: {t.userId || t.id.slice(0, 8)}
+                                </span>
+                              </div>
                             </div>
 
                             {/* Subjects Chips */}

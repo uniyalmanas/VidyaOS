@@ -254,6 +254,7 @@ export const MOCK_USERS: User[] = [
   // Apex Teachers
   {
     id: 'user-teacher-sharma',
+    integerId: 1,
     orgId: 'org-apex',
     role: 'TEACHER',
     name: 'Prof. Anjali Sharma',
@@ -265,6 +266,7 @@ export const MOCK_USERS: User[] = [
   },
   {
     id: 'user-teacher-negi',
+    integerId: 2,
     orgId: 'org-apex',
     role: 'TEACHER',
     name: 'Dr. Rohit Negi',
@@ -301,6 +303,7 @@ export const MOCK_USERS: User[] = [
   // Student: Rahul Sharma
   {
     id: 'user-stud-rahul',
+    integerId: 1,
     orgId: 'org-apex',
     role: 'STUDENT',
     name: 'Rahul Sharma',
@@ -314,6 +317,7 @@ export const MOCK_USERS: User[] = [
 export const MOCK_TEACHERS: Teacher[] = [
   {
     id: 'teach-anjali',
+    integerId: 1,
     orgId: 'org-apex',
     branchId: 'branch-rajpur',
     userId: 'user-teacher-sharma',
@@ -329,6 +333,7 @@ export const MOCK_TEACHERS: Teacher[] = [
   },
   {
     id: 'teach-rohit',
+    integerId: 2,
     orgId: 'org-apex',
     branchId: 'branch-rajpur',
     userId: 'user-teacher-negi',
@@ -344,6 +349,7 @@ export const MOCK_TEACHERS: Teacher[] = [
   },
   {
     id: 'teach-priyanka',
+    integerId: 3,
     orgId: 'org-apex',
     branchId: 'branch-rajpur',
     userId: 'user-teacher-priyanka',
@@ -362,10 +368,11 @@ export const MOCK_TEACHERS: Teacher[] = [
 export const MOCK_STUDENTS: Student[] = [
   {
     id: 'stud-rahul-10',
+    integerId: 1,
     orgId: 'org-apex',
     branchId: 'branch-rajpur',
     enrollmentNo: 'APEX/2026/042',
-    rollNo: '10-A-01',
+    rollNo: '1',
     name: 'Rahul Sharma',
     gender: 'Male',
     classGrade: 'Class 10',
@@ -389,10 +396,11 @@ export const MOCK_STUDENTS: Student[] = [
   },
   {
     id: 'stud-priya-8',
+    integerId: 2,
     orgId: 'org-apex',
     branchId: 'branch-rajpur',
     enrollmentNo: 'APEX/2026/098',
-    rollNo: '08-B-07',
+    rollNo: '2',
     name: 'Priya Sharma',
     gender: 'Female',
     classGrade: 'Class 8',
@@ -416,10 +424,11 @@ export const MOCK_STUDENTS: Student[] = [
   },
   {
     id: 'stud-ankit-12',
+    integerId: 3,
     orgId: 'org-apex',
     branchId: 'branch-rajpur',
     enrollmentNo: 'APEX/2026/015',
-    rollNo: '12-P-03',
+    rollNo: '3',
     name: 'Ankit Bhatt',
     gender: 'Male',
     classGrade: 'Class 12',
@@ -443,10 +452,11 @@ export const MOCK_STUDENTS: Student[] = [
   },
   {
     id: 'stud-aarav-10',
+    integerId: 4,
     orgId: 'org-apex',
     branchId: 'branch-rajpur',
     enrollmentNo: 'APEX/2026/054',
-    rollNo: '10-A-02',
+    rollNo: '4',
     name: 'Aarav Joshi',
     gender: 'Male',
     classGrade: 'Class 10',
@@ -468,10 +478,11 @@ export const MOCK_STUDENTS: Student[] = [
   },
   {
     id: 'stud-sneha-10',
+    integerId: 5,
     orgId: 'org-apex',
     branchId: 'branch-rajpur',
     enrollmentNo: 'APEX/2026/061',
-    rollNo: '10-A-03',
+    rollNo: '5',
     name: 'Sneha Chauhan',
     gender: 'Female',
     classGrade: 'Class 10',

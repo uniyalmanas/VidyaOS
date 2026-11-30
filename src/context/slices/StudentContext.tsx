@@ -95,12 +95,47 @@ interface StudentProviderProps {
 }
 
 function ensureStudentUniqueUserIds(list: Student[]): Student[] {
-  return list.map(s => {
+  const withUserIds = list.map(s => {
     if (s.userId) return s;
     const cleanDigits = (s.phone || '').replace(/[^0-9]/g, '').slice(-10);
     return {
       ...s,
       userId: `user-stud-${cleanDigits || s.id}-${Math.random().toString(36).substring(2, 6)}`
+    };
+  });
+
+  // Assign or preserve unique sequential integerIds per organization starting from 1
+  const usedPerOrg = new Map<string, Set<number>>();
+  withUserIds.forEach(s => {
+    const org = s.orgId || 'org-default';
+    if (!usedPerOrg.has(org)) usedPerOrg.set(org, new Set<number>());
+    if (typeof s.integerId === 'number' && s.integerId > 0 && !usedPerOrg.get(org)!.has(s.integerId)) {
+      usedPerOrg.get(org)!.add(s.integerId);
+    }
+  });
+
+  const nextPerOrg = new Map<string, number>();
+
+  return withUserIds.map(s => {
+    const org = s.orgId || 'org-default';
+    const used = usedPerOrg.get(org)!;
+    let nextId = nextPerOrg.get(org) || 1;
+    let intId = s.integerId;
+
+    if (typeof intId !== 'number' || intId <= 0) {
+      while (used.has(nextId)) {
+        nextId++;
+      }
+      intId = nextId;
+      used.add(intId);
+      nextId++;
+      nextPerOrg.set(org, nextId);
+    }
+
+    return {
+      ...s,
+      integerId: intId,
+      rollNo: (s.rollNo && /^\d+$/.test(s.rollNo)) ? s.rollNo : String(intId)
     };
   });
 }
@@ -312,6 +347,13 @@ export const StudentProvider: React.FC<StudentProviderProps> = ({
       );
     }
 
+    const orgStudents = students.filter(s => s.orgId === currentOrg.id);
+    const maxExistingIntegerId = orgStudents.reduce((max, s) => {
+      const val = s.integerId || (s.rollNo && /^\d+$/.test(s.rollNo) ? parseInt(s.rollNo, 10) : 0);
+      return Math.max(max, val || 0);
+    }, 0);
+    const nextIntegerId = data.integerId || (maxExistingIntegerId + 1);
+
     const nextNum = currentCount + 1;
     const enrollmentNo = `${currentOrg.logoText || 'ORG'}/${new Date().getFullYear()}/${String(nextNum).padStart(3, '0')}`;
     const cleanDigits = (data.phone || '').replace(/[^0-9]/g, '').slice(-10);
@@ -323,6 +365,8 @@ export const StudentProvider: React.FC<StudentProviderProps> = ({
       userId: uniqueUserId,
       id: `stud-${Date.now()}`,
       orgId: currentOrg.id,
+      integerId: nextIntegerId,
+      rollNo: (data.rollNo && /^\d+$/.test(data.rollNo)) ? data.rollNo : String(nextIntegerId),
       enrollmentNo
     };
 

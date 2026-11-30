@@ -114,7 +114,40 @@ export function cleanAndDeduplicateTeachers(rawTeachers: Teacher[]): { cleaned: 
     }
   });
 
-  return { cleaned, removed };
+  // Assign or preserve unique sequential integerIds per organization starting from 1
+  const usedPerOrg = new Map<string, Set<number>>();
+  cleaned.forEach(t => {
+    const org = t.orgId || 'org-default';
+    if (!usedPerOrg.has(org)) usedPerOrg.set(org, new Set<number>());
+    if (typeof t.integerId === 'number' && t.integerId > 0 && !usedPerOrg.get(org)!.has(t.integerId)) {
+      usedPerOrg.get(org)!.add(t.integerId);
+    }
+  });
+
+  const nextPerOrg = new Map<string, number>();
+  const withIntegerIds = cleaned.map(t => {
+    const org = t.orgId || 'org-default';
+    const used = usedPerOrg.get(org)!;
+    let nextId = nextPerOrg.get(org) || 1;
+    let intId = t.integerId;
+
+    if (typeof intId !== 'number' || intId <= 0) {
+      while (used.has(nextId)) {
+        nextId++;
+      }
+      intId = nextId;
+      used.add(intId);
+      nextId++;
+      nextPerOrg.set(org, nextId);
+    }
+
+    return {
+      ...t,
+      integerId: intId
+    };
+  });
+
+  return { cleaned: withIntegerIds, removed };
 }
 
 export const AcademicProvider: React.FC<AcademicProviderProps> = ({
@@ -295,12 +328,17 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
     }
 
     const uniqueUserId = data.userId || `user-teach-${cleanDigits || Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+    const orgTeachers = teachers.filter(t => t.orgId === currentOrg.id);
+    const maxExistingIntegerId = orgTeachers.reduce((max, t) => Math.max(max, t.integerId || 0), 0);
+    const nextIntegerId = data.integerId || (maxExistingIntegerId + 1);
+
     const newTeacher: Teacher = {
       userId: uniqueUserId,
       joiningDate: data.joiningDate || new Date().toISOString().split('T')[0],
       ...data,
       id: `teach-${Date.now()}`,
-      orgId: currentOrg.id
+      orgId: currentOrg.id,
+      integerId: nextIntegerId
     };
     setTeachers(prev => [...prev, newTeacher]);
     persistTeacherToFirestore(newTeacher);

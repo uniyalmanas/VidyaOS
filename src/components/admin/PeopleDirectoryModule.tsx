@@ -195,10 +195,12 @@ export const PeopleDirectoryModule: React.FC<PeopleDirectoryModuleProps> = ({ on
       if (r.student) {
         const s = r.student;
         hay.push(s.classGrade, s.board, s.rollNo, s.enrollmentNo, s.schoolName, s.guardian?.fatherName || '');
+        if (s.integerId) hay.push(String(s.integerId), `Student #${s.integerId}`, `#${s.integerId}`);
         batches.filter(b => s.batchIds?.includes(b.id)).forEach(b => hay.push(b.name, b.subject));
       } else if (r.teacher) {
         const t = r.teacher;
         hay.push(t.qualification, ...(t.subjects || []));
+        if (t.integerId) hay.push(String(t.integerId), `Faculty #${t.integerId}`, `#${t.integerId}`);
       } else if (r.parent) {
         const p = r.parent;
         hay.push(p.occupation || '', ...p.children.map(c => `${c.name} ${c.classGrade}`));
@@ -362,8 +364,18 @@ export const PeopleDirectoryModule: React.FC<PeopleDirectoryModuleProps> = ({ on
           />
           <div className="min-w-0">
             <div className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] text-sm truncate">{r.name}</div>
-            <div className="flex items-center gap-1.5 mt-0.5">
+            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
               <StatusChip label={ROLE_META[r.role].label} variant={ROLE_META[r.role].variant} />
+              {r.student?.integerId && (
+                <span className="font-mono font-bold text-[10px] text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/50 px-1.5 py-0.5 rounded border border-blue-200 dark:border-blue-800">
+                  Student #{r.student.integerId}
+                </span>
+              )}
+              {r.teacher?.integerId && (
+                <span className="font-mono font-bold text-[10px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                  Faculty #{r.teacher.integerId}
+                </span>
+              )}
               <span className="font-mono text-[9px] text-[#1A73E8] dark:text-[#8AB4F8] bg-[#E8F0FE] dark:bg-[#1E3A5F] px-1 py-0.5 rounded border border-[#1A73E8]/20 dark:border-[#8AB4F8]/20 truncate max-w-[120px]">
                 {r.student?.userId || r.teacher?.userId || r.parent?.userId || r.student?.id || r.teacher?.id || r.parent?.id}
               </span>
@@ -648,6 +660,7 @@ export const PeopleDirectoryModule: React.FC<PeopleDirectoryModuleProps> = ({ on
                   {detail.student && (
                     <>
                       <Section title="Identity & Academics" icon={<GraduationCap className="w-3.5 h-3.5" />}>
+                        <Field label="Student Unique ID" value={detail.student.integerId ? `#${detail.student.integerId}` : detail.student.rollNo} />
                         <Field label="Enrollment No" value={detail.student.enrollmentNo} />
                         <Field label="Roll No" value={detail.student.rollNo} />
                         <Field label="Class" value={detail.student.classGrade} />
@@ -704,6 +717,7 @@ export const PeopleDirectoryModule: React.FC<PeopleDirectoryModuleProps> = ({ on
                   {detail.teacher && (
                     <>
                       <Section title="Identity & Role" icon={<BadgeCheck className="w-3.5 h-3.5" />}>
+                        <Field label="Faculty Unique ID" value={detail.teacher.integerId ? `#${detail.teacher.integerId}` : '—'} />
                         <Field label="Qualification" value={detail.teacher.qualification} />
                         <Field label="Subjects" value={(detail.teacher.subjects || []).join(', ')} icon={<BookOpen className="w-3.5 h-3.5" />} />
                         <Field label="Joining Date" value={detail.teacher.joiningDate} icon={<CalendarDays className="w-3.5 h-3.5" />} />
