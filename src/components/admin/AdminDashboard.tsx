@@ -770,6 +770,92 @@ export const AdminDashboard: React.FC = () => {
     return Math.max(1, Math.floor(diff / (1000 * 60 * 60 * 24)));
   }, [todayStr]);
 
+  const [overdueSeverity, setOverdueSeverity] = useState<'all' | 'week' | 'fortnight' | 'critical'>('all');
+
+  const overdueBreakdown = useMemo(() => {
+    let weekCount = 0;
+    let fortnightCount = 0;
+    let criticalCount = 0;
+    overdueInvoices.forEach(inv => {
+      const due = nextPaymentDueDate(inv);
+      const days = getDaysOverdue(due);
+      if (days <= 7) weekCount++;
+      else if (days <= 14) fortnightCount++;
+      else criticalCount++;
+    });
+    return {
+      all: overdueInvoices.length,
+      week: weekCount,
+      fortnight: fortnightCount,
+      critical: criticalCount
+    };
+  }, [overdueInvoices, getDaysOverdue]);
+
+  const filteredOverdueInvoices = useMemo(() => {
+    return overdueInvoices.filter(inv => {
+      if (overdueSeverity === 'all') return true;
+      const due = nextPaymentDueDate(inv);
+      const days = getDaysOverdue(due);
+      if (overdueSeverity === 'week') return days <= 7;
+      if (overdueSeverity === 'fortnight') return days >= 8 && days <= 14;
+      if (overdueSeverity === 'critical') return days >= 15;
+      return true;
+    });
+  }, [overdueInvoices, overdueSeverity, getDaysOverdue]);
+
+  const handleExportOverdueCsv = useCallback(() => {
+    if (overdueInvoices.length === 0) {
+      showToast('No overdue fee records to export.', 'info');
+      return;
+    }
+    const headers = [
+      'Student Name',
+      'Roll Number',
+      'Class / Grade',
+      'Father / Guardian Name',
+      'Contact Phone',
+      'Invoice No',
+      'Due Date',
+      'Days Overdue',
+      'Net Fee (INR)',
+      'Paid Fee (INR)',
+      'Overdue Balance (INR)'
+    ];
+
+    const rows = overdueInvoices.map(inv => {
+      const student = students.find(s => s.id === inv.studentId);
+      const balance = Math.max(0, (inv.netAmount ?? 0) - (inv.paidAmount ?? 0));
+      const due = nextPaymentDueDate(inv);
+      const days = getDaysOverdue(due);
+      const phone = student?.guardian.fatherPhone || student?.phone || '';
+      return [
+        `"${(student?.name || 'Student').replace(/"/g, '""')}"`,
+        `"${(student?.rollNo || '').replace(/"/g, '""')}"`,
+        `"${(student?.classGrade || '').replace(/"/g, '""')}"`,
+        `"${(student?.guardian.fatherName || '').replace(/"/g, '""')}"`,
+        `"${phone.replace(/"/g, '""')}"`,
+        `"${(inv.invoiceNo || '').replace(/"/g, '""')}"`,
+        `"${due}"`,
+        days,
+        inv.netAmount ?? 0,
+        inv.paidAmount ?? 0,
+        balance
+      ].join(',');
+    });
+
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `overdue-fee-defaulters-${todayStr}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast(`✓ Exported ${overdueInvoices.length} overdue defaulter records to CSV`, 'success');
+  }, [overdueInvoices, students, todayStr, getDaysOverdue, showToast]);
+
   // Faculty filtering & stats
   const availableTeacherSubjects = useMemo(() => {
     const set = new Set<string>();
@@ -2943,7 +3029,7 @@ export const AdminDashboard: React.FC = () => {
       {/* 6. FEE & PAYMENT MANAGEMENT */}
       {currentModule === 'fees' && (
             <div className="space-y-4">
-            <FeeInsights onNavigate={setCurrentModule} />
+            <FeeInsights onNavigate={setCurrentModule} onSelectStatus={setInvoiceStatusFilter} />
 
             {/* Dedicated Overdue Recovery Action Center */}
             {overdueInvoices.length > 0 && (
@@ -2958,10 +3044,18 @@ export const AdminDashboard: React.FC = () => {
                     </span>
                   </div>
                 }
-                subtitle="Students with unpaid fees past due date. Follow up via WhatsApp or record counter collection."
+                subtitle="High-priority recovery console. Filter by overdue age, export reports for accounts, or recover via WhatsApp & desk QR."
                 icon={<AlertCircle className="w-4 h-4 text-rose-500" />}
                 action={
                   <div className="flex items-center gap-2">
+                    <ConsoleButton
+                      variant="secondary"
+                      size="xs"
+                      icon={<Download className="w-3.5 h-3.5" />}
+                      onClick={handleExportOverdueCsv}
+                    >
+                      Export CSV
+                    </ConsoleButton>
                     <ConsoleButton
                       variant={invoiceStatusFilter === 'overdue' ? 'primary' : 'secondary'}
                       size="xs"
@@ -2972,78 +3066,139 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 }
               >
+                {/* Severity Breakdown Filters */}
+                <div className="flex flex-wrap items-center gap-1.5 pb-2.5 mb-2 border-b border-[var(--fb-border-subtle)] text-xs">
+                  <span className="text-[11px] font-medium text-[var(--fb-text-secondary)] mr-1">Overdue Age:</span>
+                  <button
+                    type="button"
+                    onClick={() => setOverdueSeverity('all')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      overdueSeverity === 'all'
+                        ? 'bg-[var(--fb-primary)] text-white shadow-xs'
+                        : 'bg-[var(--fb-bg-surface-raised)] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)]'
+                    }`}
+                  >
+                    All ({overdueBreakdown.all})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOverdueSeverity('week')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      overdueSeverity === 'week'
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'bg-[var(--fb-bg-surface-raised)] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)]'
+                    }`}
+                  >
+                    1–7 Days ({overdueBreakdown.week})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOverdueSeverity('fortnight')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      overdueSeverity === 'fortnight'
+                        ? 'bg-orange-600 text-white shadow-xs'
+                        : 'bg-[var(--fb-bg-surface-raised)] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)]'
+                    }`}
+                  >
+                    8–14 Days ({overdueBreakdown.fortnight})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOverdueSeverity('critical')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                      overdueSeverity === 'critical'
+                        ? 'bg-rose-600 text-white shadow-xs'
+                        : 'bg-[var(--fb-bg-surface-raised)] text-[var(--fb-text-secondary)] hover:text-[var(--fb-text-primary)]'
+                    }`}
+                  >
+                    15+ Days Critical ({overdueBreakdown.critical})
+                  </button>
+                </div>
+
                 <div className="divide-y divide-[var(--fb-border-subtle)] max-h-80 overflow-y-auto custom-scrollbar">
-                  {overdueInvoices.map(inv => {
-                    const student = students.find(s => s.id === inv.studentId);
-                    const balance = Math.max(0, (inv.netAmount ?? 0) - (inv.paidAmount ?? 0));
-                    const dueDate = nextPaymentDueDate(inv);
-                    const daysOverdue = getDaysOverdue(dueDate);
-                    const fatherPhone = student?.guardian.fatherPhone || student?.phone || '';
+                  {filteredOverdueInvoices.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-[var(--fb-text-secondary)]">
+                      No overdue students in this time bucket.
+                    </div>
+                  ) : (
+                    filteredOverdueInvoices.map(inv => {
+                      const student = students.find(s => s.id === inv.studentId);
+                      const balance = Math.max(0, (inv.netAmount ?? 0) - (inv.paidAmount ?? 0));
+                      const dueDate = nextPaymentDueDate(inv);
+                      const daysOverdue = getDaysOverdue(dueDate);
+                      const fatherPhone = student?.guardian.fatherPhone || student?.phone || '';
 
-                    return (
-                      <div key={inv.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-bold text-[var(--fb-text-primary)]">
-                              {student?.name || 'Student'}
-                            </span>
-                            <span className="text-[11px] text-[var(--fb-text-secondary)]">
-                              ({student?.classGrade || 'Class'})
-                            </span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded font-bold font-mono bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                              {daysOverdue} {daysOverdue === 1 ? 'day' : 'days'} overdue
-                            </span>
+                      return (
+                        <div key={inv.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-bold text-[var(--fb-text-primary)]">
+                                {student?.name || 'Student'}
+                              </span>
+                              <span className="text-[11px] text-[var(--fb-text-secondary)]">
+                                ({student?.classGrade || 'Class'})
+                              </span>
+                              <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold font-mono ${
+                                daysOverdue >= 15
+                                  ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/20'
+                                  : daysOverdue >= 8
+                                    ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400 border border-orange-500/20'
+                                    : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/20'
+                              }`}>
+                                {daysOverdue} {daysOverdue === 1 ? 'day' : 'days'} overdue
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-[var(--fb-text-secondary)] flex items-center gap-2 flex-wrap">
+                              <span>Invoice <span className="font-mono">{inv.invoiceNo}</span></span>
+                              <span>·</span>
+                              <span>Due since <span className="font-medium">{dueDate}</span></span>
+                              <span>·</span>
+                              <span className="font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
+                                ₹{balance.toLocaleString('en-IN')} pending
+                              </span>
+                            </div>
                           </div>
-                          <div className="text-[11px] text-[var(--fb-text-secondary)] flex items-center gap-2 flex-wrap">
-                            <span>Invoice <span className="font-mono">{inv.invoiceNo}</span></span>
-                            <span>·</span>
-                            <span>Due since <span className="font-medium">{dueDate}</span></span>
-                            <span>·</span>
-                            <span className="font-semibold text-rose-600 dark:text-rose-400 tabular-nums">
-                              ₹{balance.toLocaleString('en-IN')} pending
-                            </span>
+
+                          <div className="flex items-center gap-1.5 flex-shrink-0">
+                            <ConsoleButton
+                              variant="secondary"
+                              size="xs"
+                              icon={<Share2 className="w-3 h-3 text-emerald-600" />}
+                              onClick={() => {
+                                setActiveWhatsappModal({
+                                  title: `Overdue Fee Reminder for ${student?.name}`,
+                                  phone: fatherPhone,
+                                  message: `Dear Parent, reminder that coaching fee of ₹${balance.toLocaleString('en-IN')} for ${student?.name} is overdue since ${dueDate} (${daysOverdue} days late) at ${currentOrg.name}. Please settle immediately via UPI: ${currentOrg.upiId}.`
+                                });
+                              }}
+                            >
+                              WhatsApp
+                            </ConsoleButton>
+
+                            <ConsoleButton
+                              variant="primary"
+                              size="xs"
+                              icon={<CreditCard className="w-3 h-3" />}
+                              onClick={() => {
+                                setSelectedInvoiceToCollect(inv.id);
+                                setShowCollectFeeModal(true);
+                              }}
+                            >
+                              Collect
+                            </ConsoleButton>
+
+                            <ConsoleButton
+                              variant="ghost"
+                              size="xs"
+                              icon={<QrCode className="w-3 h-3" />}
+                              onClick={() => setActiveUpiModalInvoice(inv)}
+                              title="Desk QR"
+                            />
                           </div>
                         </div>
-
-                        <div className="flex items-center gap-1.5 flex-shrink-0">
-                          <ConsoleButton
-                            variant="secondary"
-                            size="xs"
-                            icon={<Share2 className="w-3 h-3 text-emerald-600" />}
-                            onClick={() => {
-                              setActiveWhatsappModal({
-                                title: `Overdue Fee Reminder for ${student?.name}`,
-                                phone: fatherPhone,
-                                message: `Dear Parent, reminder that coaching fee of ₹${balance.toLocaleString('en-IN')} for ${student?.name} is overdue since ${dueDate} (${daysOverdue} days late) at ${currentOrg.name}. Please settle immediately via UPI: ${currentOrg.upiId}.`
-                              });
-                            }}
-                          >
-                            WhatsApp
-                          </ConsoleButton>
-
-                          <ConsoleButton
-                            variant="primary"
-                            size="xs"
-                            icon={<CreditCard className="w-3 h-3" />}
-                            onClick={() => {
-                              setSelectedInvoiceToCollect(inv.id);
-                              setShowCollectFeeModal(true);
-                            }}
-                          >
-                            Collect
-                          </ConsoleButton>
-
-                          <ConsoleButton
-                            variant="ghost"
-                            size="xs"
-                            icon={<QrCode className="w-3 h-3" />}
-                            onClick={() => setActiveUpiModalInvoice(inv)}
-                            title="Desk QR"
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                 </div>
               </ConsoleCard>
             )}

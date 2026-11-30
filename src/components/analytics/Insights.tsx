@@ -26,6 +26,8 @@ import { MetricCard } from '../ui';
 export interface InsightsProps {
   /** Navigates through the AdminDashboard's own route-aware tab setter. */
   onNavigate?: (tab: string) => void;
+  /** Filter status for fee ledger or tables */
+  onSelectStatus?: (status: 'all' | 'pending' | 'overdue' | 'paid' | 'verification') => void;
 }
 
 const selectClass =
@@ -206,7 +208,7 @@ export const OverviewInsights: React.FC<InsightsProps> = ({ onNavigate }) => {
 };
 
 /** Fee-ledger visuals. Revenue and receivables never share the same bucket. */
-export const FeeInsights: React.FC<InsightsProps> = ({ onNavigate }) => {
+export const FeeInsights: React.FC<InsightsProps> = ({ onNavigate, onSelectStatus }) => {
   const { batches, invoices, pendingPaymentSubmissions, selectedBranchId } = useApp();
   const today = getIndiaDateString();
   const [batchId, setBatchId] = useState('all');
@@ -257,14 +259,37 @@ export const FeeInsights: React.FC<InsightsProps> = ({ onNavigate }) => {
       </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <MetricCard label="Collected" value={formatINR(fee.collected)} subtext="Verified payments only" accentColor={CHART_COLORS.success} />
-        <MetricCard label="Outstanding" value={formatINR(fee.outstanding)} subtext="Balance across open invoices" accentColor={CHART_COLORS.warning} />
-        <MetricCard label="Overdue" value={formatINR(fee.overdue)} subtext="Past next due date" accentColor={CHART_COLORS.danger} />
+        <MetricCard
+          label="Collected"
+          value={formatINR(fee.collected)}
+          subtext="Verified payments only"
+          accentColor={CHART_COLORS.success}
+          onClick={onSelectStatus ? () => onSelectStatus('paid') : undefined}
+          actionText={onSelectStatus ? 'Filter paid' : undefined}
+        />
+        <MetricCard
+          label="Outstanding"
+          value={formatINR(fee.outstanding)}
+          subtext="Balance across open invoices"
+          accentColor={CHART_COLORS.warning}
+          onClick={onSelectStatus ? () => onSelectStatus('pending') : undefined}
+          actionText={onSelectStatus ? 'Filter open' : undefined}
+        />
+        <MetricCard
+          label="Overdue"
+          value={formatINR(fee.overdue)}
+          subtext="Past next due date"
+          accentColor={CHART_COLORS.danger}
+          onClick={onSelectStatus ? () => onSelectStatus('overdue') : undefined}
+          actionText={onSelectStatus ? 'Filter overdue' : undefined}
+        />
         <MetricCard
           label="Awaiting verification"
           value={formatINR(fee.unverified)}
           subtext="UPI reports, not counted as revenue"
           accentColor={CHART_COLORS.info}
+          onClick={onSelectStatus ? () => onSelectStatus('verification') : undefined}
+          actionText={onSelectStatus ? 'Filter UPI' : undefined}
         />
       </div>
 
