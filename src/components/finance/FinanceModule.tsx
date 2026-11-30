@@ -33,6 +33,7 @@ import {
   EXPENSE_CATEGORY_COLOR
 } from '../../lib/finance';
 import { getIndiaDateString } from '../../lib/date';
+import { FinanceSnapshot } from '../analytics/Insights';
 
 type FormState = {
   title: string;
@@ -259,6 +260,8 @@ export const FinanceModule: React.FC = () => {
           Record expense
         </ConsoleButton>
       </div>
+
+      <FinanceSnapshot />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Category breakdown */}

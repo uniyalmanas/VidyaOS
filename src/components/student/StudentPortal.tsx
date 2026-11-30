@@ -393,9 +393,11 @@ export const StudentPortal: React.FC = () => {
                     </div>
                   </div>
                   <div className="bg-white dark:bg-[#1C1C1E] p-3 rounded-xl border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between text-[11px]">
-                    <div>Batch Rank: <strong className="text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text">#{res.rank}</strong></div>
-                    <div>Percentile: <strong className="text-[#0071E3] dark:text-[#2997FF] font-apple-text">{res.percentile}th</strong></div>
-                    <span className="text-[#86868B] truncate font-apple-text">Faculty: "{res.teacherRemarks}"</span>
+                    <div>Batch Rank: <strong className="text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text">{res.rank != null ? `#${res.rank}` : '—'}</strong></div>
+                    <div>Percentile: <strong className="text-[#0071E3] dark:text-[#2997FF] font-apple-text">{res.percentile != null ? `${res.percentile}th` : '—'}</strong></div>
+                    <span className="text-[#86868B] truncate font-apple-text">
+                      Faculty: {res.teacherRemarks ? `"${res.teacherRemarks}"` : 'No feedback'}
+                    </span>
                   </div>
                   {formatAllIndiaRank(res) && (
                     <div className="rounded-xl bg-[#FFF8E1] dark:bg-[#3A2E00] border border-[#FFE082] dark:border-[#5C4B00] px-3 py-2 text-[11px] font-bold text-[#B26A00] dark:text-[#FFD54F] font-apple-text">

@@ -116,6 +116,8 @@ import { PtmAdminPanel } from '../ptm/PtmAdminPanel';
 import { RolloverModule } from './RolloverModule';
 import { PeopleDirectoryModule } from './PeopleDirectoryModule';
 import { getIndiaDateString } from '../../lib/date';
+import { AnalyticsDashboard } from '../analytics/AnalyticsDashboard';
+import { AttendanceInsights, ExamInsights, FeeInsights, OverviewInsights } from '../analytics/Insights';
 import { motion, AnimatePresence } from 'motion/react';
 
 const MODULE_META: Record<string, { label: string; breadcrumb: string; subtitle: string }> = {
@@ -656,29 +658,6 @@ export const AdminDashboard: React.FC = () => {
   const todayPresent = todayAttendance.filter(a => a.status === 'present' || a.status === 'late').length;
   const todayAttendancePct = todayAttendance.length > 0 ? Math.round((todayPresent / todayAttendance.length) * 100) : 0;
 
-  const attendanceTrend = useMemo(() => {
-    return Array.from({ length: 6 }, (_, index) => {
-      const date = new Date();
-      date.setDate(date.getDate() - (5 - index));
-      const key = getIndiaDateString(date);
-      const records = attendanceRecords.filter(record => record.date === key);
-      const marked = records.length;
-      const present = records.filter(record => record.status === 'present' || record.status === 'late').length;
-      return {
-        key,
-        day: new Intl.DateTimeFormat('en-IN', { weekday: 'short' }).format(date),
-        pct: marked > 0 ? Math.round((present / marked) * 100) : null,
-        marked
-      };
-    });
-  }, [attendanceRecords]);
-
-  const overallAttendancePct = useMemo(() => {
-    if (attendanceRecords.length === 0) return null;
-    const present = attendanceRecords.filter(record => record.status === 'present' || record.status === 'late').length;
-    return Math.round((present / attendanceRecords.length) * 100);
-  }, [attendanceRecords]);
-
   const todayBatch = batches[0];
   const pendingInvoices = invoices.filter(i => i.status !== 'paid');
   const topDueInvoice = pendingInvoices[0];
@@ -1076,25 +1055,6 @@ export const AdminDashboard: React.FC = () => {
     setTeacherPassword('');
     showToast(`✓ Faculty "${teacherName}" added! They can sign in via Mobile (+91 ${cleanDigits}) & Password.`, 'success');
   };
-
-  // Dynamic Academic & Center Analytics Calculations
-  const avgTestScorePct = useMemo(() => {
-    if (examResults.length === 0) return 0;
-    const totalPct = examResults.reduce((acc, r) => acc + (r.percentage || 0), 0);
-    return Math.round(totalPct / examResults.length);
-  }, [examResults]);
-
-  const feeRecoveryVelocityPct = useMemo(() => {
-    if (invoices.length === 0 || totalNetFees === 0) return 0;
-    return Math.round((totalCollectedFees / totalNetFees) * 100);
-  }, [invoices, totalCollectedFees, totalNetFees]);
-
-  const batchUtilizationPct = useMemo(() => {
-    if (batches.length === 0) return 0;
-    const totalMax = batches.reduce((acc, b) => acc + (b.capacity || 30), 0);
-    const totalEnrolled = batches.reduce((acc, b) => acc + (b.studentIds?.length || 0), 0);
-    return totalMax > 0 ? Math.round((totalEnrolled / totalMax) * 100) : 0;
-  }, [batches]);
 
   // G5 — active payment link for the invoice being collected.
   const activePaymentLink = paymentLinks.find(l => l.invoiceId === selectedInvoiceToCollect);
@@ -1677,6 +1637,8 @@ export const AdminDashboard: React.FC = () => {
             />
           </div>
 
+          <OverviewInsights onNavigate={setCurrentModule} />
+
           {/* Two-Column Information Dense Layout */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             {/* Left 7 Cols: Today's Schedule & Attendance Consistency */}
@@ -1741,47 +1703,6 @@ export const AdminDashboard: React.FC = () => {
                         </div>
                       );
                     })}
-                  </div>
-                )}
-              </ConsoleCard>
-
-              {/* Attendance Trend */}
-              <ConsoleCard
-                title="Attendance Consistency"
-                subtitle="Weekly center attendance performance"
-                icon={<Calendar className="w-4 h-4" />}
-                action={
-                  overallAttendancePct !== null ? (
-                    <StatusChip label={`${overallAttendancePct}% overall`} variant="success" size="xs" />
-                  ) : (
-                    <StatusChip label="NO RECORDS" variant="neutral" size="xs" />
-                  )
-                }
-              >
-                {attendanceRecords.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6] space-y-1">
-                    <p className="font-semibold text-[#202124] dark:text-[#E8EAED]">No weekly attendance recorded yet</p>
-                    <p>Mark attendance for active batches to unlock weekly consistency analytics.</p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-6 gap-2 pt-2">
-                    {attendanceTrend.map(item => (
-                      <div key={item.key} className="flex flex-col items-center space-y-2">
-                        <span className="text-[11px] font-mono font-semibold text-[#5F6368] dark:text-[#9AA0A6] tabular-nums">
-                          {item.pct === null ? '—' : `${item.pct}%`}
-                        </span>
-                        <div className="flex h-24 w-full items-end rounded-lg border border-[#DADCE0] bg-[#F1F3F4] p-1 dark:border-[#3C4043] dark:bg-[#282A2C]">
-                          <div
-                            className="w-full rounded-md bg-[#188038] transition-all duration-300 dark:bg-[#81C995]"
-                            style={{ height: `${item.pct ?? 0}%`, opacity: item.pct === null ? 0.25 : 1 }}
-                            title={item.pct === null ? 'No attendance marked' : `${item.pct}% present · ${item.marked} record(s)`}
-                          />
-                        </div>
-                        <span className="text-[11px] font-medium text-[#202124] dark:text-[#E8EAED]">
-                          {item.day}
-                        </span>
-                      </div>
-                    ))}
                   </div>
                 )}
               </ConsoleCard>
@@ -1858,7 +1779,7 @@ export const AdminDashboard: React.FC = () => {
                       {invoices.length === 0 ? 'No fee dues recorded yet' : 'All dues cleared! No pending fee invoices.'}
                     </p>
                     <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] max-w-xs mx-auto">
-                      {invoices.length === 0 ? 'Generate student fee invoices from Fee Manager to track receipts.' : '100% of issued course fee invoices are paid.'}
+                      {invoices.length === 0 ? 'Generate student fee invoices from Fee Manager to track receipts.' : 'All issued invoices show a zero balance.'}
                     </p>
                     {invoices.length === 0 && (
                       <div className="pt-1">
@@ -2314,6 +2235,8 @@ export const AdminDashboard: React.FC = () => {
 
       {/* 5. DAILY ATTENDANCE */}
       {currentModule === 'attendance' && (
+        <div className="space-y-5">
+          <AttendanceInsights onNavigate={setCurrentModule} initialBatchId={attBatchId} />
         <ConsoleCard
           title="Daily Attendance Register"
           subtitle="Mark presence, late arrivals and dispatch automated WhatsApp alerts to parents"
@@ -2456,11 +2379,13 @@ export const AdminDashboard: React.FC = () => {
           />
         )}
         </ConsoleCard>
+        </div>
       )}
 
       {/* 6. FEE & PAYMENT MANAGEMENT */}
       {currentModule === 'fees' && (
             <div className="space-y-4">
+            <FeeInsights onNavigate={setCurrentModule} />
             {pendingPaymentSubmissions.some(submission => submission.status === 'pending_verification') && (
               <ConsoleCard
                 title="UPI Reports Awaiting Verification"
@@ -2773,6 +2698,8 @@ export const AdminDashboard: React.FC = () => {
 
       {/* 7. EXAMS & RESULTS */}
       {currentModule === 'exams' && (
+        <div className="space-y-5">
+          <ExamInsights onNavigate={setCurrentModule} />
         <ConsoleCard
           title="Diagnostic Tests & Examinations"
           subtitle="Schedule unit tests, record student marks, and view rank percentiles"
@@ -2869,6 +2796,7 @@ export const AdminDashboard: React.FC = () => {
             </div>
           )}
         </ConsoleCard>
+        </div>
       )}
 
       {/* 8. TIMETABLE (F6) — weekly schedule + live class links */}
@@ -3299,34 +3227,12 @@ export const AdminDashboard: React.FC = () => {
       {/* 19. PROFIT & LOSS (F5) — expense ledger + cash-basis P&L (admin only) */}
       {!isStaff && currentModule === 'finance' && <FinanceModule />}
 
-      {/* 15. ANALYTICS & REPORTS */}
+      {/* 15. ANALYTICS & REPORTS — verified, tenant-scoped visualizations */}
       {!isStaff && (currentModule === 'analytics' || currentModule === 'reports') && (
-        <ConsoleCard
-          title={currentModule === 'analytics' ? 'Coaching Center Analytics' : 'Academic & Fee Reports'}
-          subtitle="Detailed insights into student attendance, test score distribution, and fee recovery"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <MetricCard
-              label="Avg Test Score"
-              value={avgTestScorePct > 0 ? `${avgTestScorePct}%` : '0%'}
-              trend={avgTestScorePct > 0 ? { value: `${examResults.length} graded exam(s)`, isPositive: true } : undefined}
-              subtext={examResults.length === 0 ? 'No test marks recorded yet' : undefined}
-              accentColor="#1A73E8"
-            />
-            <MetricCard
-              label="Fee Collection Velocity"
-              value={feeRecoveryVelocityPct > 0 ? `${feeRecoveryVelocityPct}%` : '0%'}
-              subtext={invoices.length === 0 ? 'No invoices generated yet' : `₹${totalCollectedFees.toLocaleString()} collected of ₹${totalNetFees.toLocaleString()}`}
-              accentColor="#188038"
-            />
-            <MetricCard
-              label="Batch Utilization"
-              value={batchUtilizationPct > 0 ? `${batchUtilizationPct}%` : '0%'}
-              subtext={batches.length === 0 ? 'No active batches created yet' : `${batches.length} batch(es) configured`}
-              accentColor="#FFA000"
-            />
-          </div>
-        </ConsoleCard>
+        <AnalyticsDashboard
+          mode={currentModule === 'reports' ? 'reports' : 'analytics'}
+          onNavigate={setCurrentModule}
+        />
       )}
 
       {/* 16. SETTINGS & UPI BANKING CONFIGURATION */}

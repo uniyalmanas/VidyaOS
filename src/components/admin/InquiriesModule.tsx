@@ -28,6 +28,7 @@ import {
 } from '../../lib/inquiries';
 import { motion, AnimatePresence } from 'motion/react';
 import { ProgramTrackSelect, ProgramLevelSelect } from '../common/ProgramSelect';
+import { InquirySnapshot } from '../analytics/Insights';
 
 const STATUS_META: Record<InquiryStatus, { label: string; variant: StatusChipVariant; accent: string }> = {
   new: { label: 'New', variant: 'info', accent: '#1A73E8' },
@@ -430,6 +431,8 @@ export const InquiriesModule: React.FC<InquiriesModuleProps> = ({ onConvert }) =
         />
         <MetricCard label="Conversion Rate" value={`${conversionRate}%`} accentColor="#188038" subtext={`${joinedCount} admitted`} />
       </div>
+
+      <InquirySnapshot />
 
       <ConsoleCard
         title="Admission Leads Pipeline"

@@ -72,6 +72,7 @@ export const PlatformDashboard: React.FC = () => {
   const totalOrgs = organizations.length;
   const activeOrgs = organizations.filter(o => o.subscriptionStatus === 'active' || o.subscriptionStatus === 'trial');
   const totalPlatformStudents = students.length;
+  const activeCenterRate = totalOrgs > 0 ? Math.round((activeOrgs.length / totalOrgs) * 100) : 0;
 
   // Cloud-meter MRR: sum of the store price of every ACTIVE (non-expired) SKU each
   // org holds. Free-core orgs (no SKUs) contribute ₹0 — the ERP itself is never metered.
@@ -173,9 +174,9 @@ export const PlatformDashboard: React.FC = () => {
         />
 
         <MetricCard
-          label="SaaS Renewal Health"
-          value="97.2%"
-          subtext="Zero database leak incidents"
+          label="Active center rate"
+          value={`${activeCenterRate}%`}
+          subtext={`${activeOrgs.length} active or trial of ${totalOrgs} centers`}
           accentColor="#188038"
           icon={<ShieldCheck className="w-4 h-4" />}
         />

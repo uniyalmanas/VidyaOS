@@ -241,10 +241,11 @@ const MainView: React.FC = () => {
       }
 
       const validAdminTabs = [
-        'overview', 'students', 'batches', 'attendance', 'fees',
-        'timetable', 'exams', 'assignments', 'materials', 'teachers',
-        'parents', 'discussions', 'messages', 'announcements',
-        'analytics', 'reports', 'settings', 'subscription'
+        'overview', 'students', 'batches', 'rollover', 'attendance', 'fees',
+        'timetable', 'exams', 'assignments', 'materials', 'syllabus', 'ptm',
+        'directory', 'inquiries', 'leaves', 'teachers', 'staffops', 'parents',
+        'discussions', 'messages', 'announcements', 'analytics', 'finance',
+        'reports', 'audit', 'settings', 'subscription'
       ];
 
       // Case A: Just "/admin" with no tenantId in path -> redirect to active center's dynamic URL
@@ -299,7 +300,10 @@ const MainView: React.FC = () => {
       }
 
       // Staff restricted sub-tabs protection
-      const staffRestrictedTabs = ['teachers', 'analytics', 'reports', 'settings', 'subscription'];
+      const staffRestrictedTabs = [
+        'teachers', 'directory', 'staffops', 'finance', 'analytics', 'reports',
+        'audit', 'settings', 'subscription', 'syllabus', 'rollover'
+      ];
       if (currentUser.role === 'STAFF' && subTab && staffRestrictedTabs.includes(subTab)) {
         showToast('Access Restricted: Front desk staff cannot access this section.', 'warning');
         navigate(`/admin/${tenantParam}`, { replace: true });

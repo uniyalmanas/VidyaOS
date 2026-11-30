@@ -138,6 +138,10 @@ export const ParentPortal: React.FC = () => {
   const totalClasses = childAttendance.length || 1;
   const presentCount = childAttendance.filter(a => a.status === 'present').length;
   const attendanceRate = Math.round((presentCount / totalClasses) * 100);
+  const latestAttendanceDate = childAttendance.reduce(
+    (latest, record) => (record.date > latest ? record.date : latest),
+    ''
+  );
 
   const childInvoices = invoices.filter(i => i.studentId === selectedChild.id);
   const pendingInvoices = childInvoices.filter(i => i.status === 'pending' || i.status === 'partially_paid');
@@ -146,6 +150,14 @@ export const ParentPortal: React.FC = () => {
   const childResults = examResults.filter(r => r.studentId === selectedChild.id);
   const childExams = exams.filter(e => selectedChild.batchIds.includes(e.batchId));
   const upcomingExams = childExams.filter(e => e.status === 'upcoming');
+  const latestResult = [...childResults]
+    .filter(result => result.status === 'graded')
+    .sort((a, b) => {
+      const dateA = exams.find(exam => exam.id === a.examId)?.examDate || '';
+      const dateB = exams.find(exam => exam.id === b.examId)?.examDate || '';
+      return dateB.localeCompare(dateA);
+    })[0];
+  const latestExam = latestResult ? exams.find(exam => exam.id === latestResult.examId) : undefined;
 
   const childAssignments = assignments.filter(a => selectedChild.batchIds.includes(a.batchId));
   const pendingAssignments = childAssignments.filter(a => {
@@ -318,7 +330,7 @@ export const ParentPortal: React.FC = () => {
             <MetricCard
               label="Attendance Rate"
               value={`${attendanceRate}%`}
-              subtext="Regular · Last marked: Today"
+              subtext={latestAttendanceDate ? `Last marked: ${latestAttendanceDate}` : 'No attendance recorded yet'}
               accentColor="#188038"
               icon={<Calendar className="w-4 h-4" />}
               actionText="View log"
@@ -337,8 +349,10 @@ export const ParentPortal: React.FC = () => {
 
             <MetricCard
               label="Next Class"
-              value={todayClasses[0]?.subject || 'Class 10 Math'}
-              subtext="Today, 5:00 PM · Hall 1"
+              value={todayClasses[0]?.subject || 'No class today'}
+              subtext={todayClasses[0]
+                ? `Today, ${todayClasses[0].startTime} · ${todayClasses[0].classroom}`
+                : 'No class scheduled for today'}
               accentColor="#1A73E8"
               icon={<Clock className="w-4 h-4" />}
               actionText="View schedule"
@@ -347,8 +361,10 @@ export const ParentPortal: React.FC = () => {
 
             <MetricCard
               label="Latest Test Score"
-              value={`${childResults[0]?.marksObtained || 44}/50`}
-              subtext={`Rank #${childResults[0]?.rank || 2} in batch`}
+              value={latestResult ? `${latestResult.marksObtained}/${latestExam?.maxMarks ?? '—'}` : '—'}
+              subtext={latestResult
+                ? (latestResult.rank ? `Rank #${latestResult.rank} in batch` : `${latestResult.percentage}% scored`)
+                : 'No graded test result yet'}
               accentColor="#9C27B0"
               icon={<Award className="w-4 h-4" />}
               actionText="Report card"
@@ -640,7 +656,11 @@ export const ParentPortal: React.FC = () => {
           icon={<Award className="w-4 h-4 text-[#FFA000]" />}
         >
           <div className="space-y-3">
-            {childResults.map(res => {
+            {childResults.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500 dark:text-neutral-400">
+                No graded test results recorded for this student yet.
+              </p>
+            ) : childResults.map(res => {
               const exam = exams.find(e => e.id === res.examId);
               return (
                 <div
@@ -654,16 +674,18 @@ export const ParentPortal: React.FC = () => {
                     </div>
                     <div className="text-right">
                       <span className="text-xl font-bold font-mono text-indigo-600 dark:text-indigo-400 tabular-nums">
-                        {res.marksObtained} <span className="text-xs font-normal text-slate-500">/ {exam?.maxMarks || 50}</span>
+                        {res.marksObtained} <span className="text-xs font-normal text-slate-500">/ {exam?.maxMarks ?? '—'}</span>
                       </span>
                       <div className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">{res.percentage}% Score</div>
                     </div>
                   </div>
 
-                  <div className="flex items-center space-x-4 bg-white dark:bg-[#2C2C2E] p-2.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-[11px]">
-                    <div>Batch Rank: <strong className="text-slate-900 dark:text-white">#{res.rank || 1}</strong></div>
-                    <div>Percentile: <strong className="text-indigo-600 dark:text-indigo-400">{res.percentile || 90}th</strong></div>
-                    <div className="text-slate-500 dark:text-neutral-400 truncate">Feedback: "{res.teacherRemarks}"</div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-white dark:bg-[#2C2C2E] p-2.5 rounded-lg border border-black/[0.06] dark:border-white/[0.08] text-[11px]">
+                    <div>Batch Rank: <strong className="text-slate-900 dark:text-white">{res.rank != null ? `#${res.rank}` : '—'}</strong></div>
+                    <div>Percentile: <strong className="text-indigo-600 dark:text-indigo-400">{res.percentile != null ? `${res.percentile}th` : '—'}</strong></div>
+                    <div className="text-slate-500 dark:text-neutral-400 truncate">
+                      Feedback: {res.teacherRemarks ? `"${res.teacherRemarks}"` : 'No teacher feedback'}
+                    </div>
                   </div>
                   {formatAllIndiaRank(res) && (
                     <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 px-3 py-2 text-[11px] font-bold text-amber-700 dark:text-amber-300">
