@@ -342,6 +342,7 @@ export interface Assignment {
   teacherId: string;
   dueDate: string;
   maxPoints?: number;
+  targetStudentIds?: string[];
   attachments?: { name: string; url: string; size: string }[];
   submissions: {
     studentId: string;

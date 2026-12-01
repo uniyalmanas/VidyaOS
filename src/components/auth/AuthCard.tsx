@@ -377,6 +377,9 @@ export const AuthCard: React.FC<AuthCardProps> = ({
             </span>
           </span>
         </button>
+        <p className="mt-1.5 text-center text-[11px] text-[#86868B]">
+          Works for Center Owners, Faculty &amp; Students registered with Gmail
+        </p>
       </motion.div>
 
       {/* Clean Divider */}

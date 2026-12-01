@@ -176,7 +176,11 @@ export const StudentPortal: React.FC = () => {
   const studentMaterials = studyMaterials.filter(
     m => !m.batchId || student.batchIds.includes(m.batchId)
   );
-  const studentAssignments = assignments.filter(a => student.batchIds.includes(a.batchId));
+  const studentAssignments = assignments.filter(
+    a =>
+      student.batchIds.includes(a.batchId) &&
+      (!a.targetStudentIds || a.targetStudentIds.length === 0 || a.targetStudentIds.includes(student.id))
+  );
   const pendingHomeworkCount = studentAssignments.filter(a => !submittedTasks[a.id]).length;
 
   const studentInvoices = invoices.filter(i => i.studentId === student.id);

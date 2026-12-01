@@ -95,11 +95,11 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
       setAvatarFile(null);
 
       // Check linked teacher or student record if available
-      const linkedTeacher = teachers.find(t => t.id === activeUser.id || t.email === activeUser.email || t.userId === activeUser.id);
+      const linkedTeacher = teachers.find(t => t.id === activeUser.id || (!!activeUser.email && t.email === activeUser.email) || t.userId === activeUser.id);
       // `s.userId` is the Firebase Auth UID — the only key that reliably matches a
       // real signed-in person. Matching on `s.id` alone never succeeded, so student
       // profiles were silently left unlinked.
-      const linkedStudent = students.find(s => s.userId === activeUser.id || s.id === activeUser.id || s.email === activeUser.email);
+      const linkedStudent = students.find(s => s.userId === activeUser.id || s.id === activeUser.id || (!!activeUser.email && s.email === activeUser.email));
 
       setQualification(activeUser.qualification || linkedTeacher?.qualification || '');
       setSubjectsText(activeUser.subjects?.join(', ') || linkedTeacher?.subjects?.join(', ') || '');
@@ -497,14 +497,13 @@ export const EditProfileModal: React.FC<EditProfileModalProps> = ({
 
                 <div>
                   <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-semibold mb-1">
-                    Email Address *
+                    Email Address (Optional)
                   </label>
                   <div className="relative">
                     <Mail className="w-4 h-4 absolute left-3 top-2.5 text-[#5F6368] dark:text-[#9AA0A6]" />
                     <input
                       type="email"
-                      required
-                      placeholder="rajesh@example.com"
+                      placeholder="name@gmail.com (optional)"
                       value={email}
                       onChange={e => setEmail(e.target.value)}
                       className="w-full pl-9 pr-3 py-2 bg-white dark:bg-[#282A2C] border border-[#DADCE0] dark:border-[#3C4043] focus:border-[#FFA000] focus:ring-1 focus:ring-[#FFA000] text-[#202124] dark:text-[#E8EAED] rounded-lg transition"

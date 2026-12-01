@@ -28,6 +28,7 @@ import {
   FirebaseUser,
   cleanFirestoreData
 } from '../lib/firebase';
+import { getEmailInvite, deleteEmailInvite } from '../lib/firestoreService';
 
 interface AuthContextType {
   currentUser: User | null;
@@ -212,6 +213,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   // Helper to dynamically find a user's registered organization by email or phone
+  const claimEmailInviteIfPresent = async (fbUser: FirebaseUser): Promise<User | null> => {
+    if (!fbUser.email) return null;
+    const invite = await getEmailInvite(fbUser.email);
+    if (!invite || !invite.orgId || (invite.role !== 'TEACHER' && invite.role !== 'STUDENT')) {
+      return null;
+    }
+
+    const claimedUser: User = {
+      id: fbUser.uid,
+      orgId: invite.orgId,
+      role: invite.role,
+      name: invite.name || fbUser.displayName || 'VidyaOS Member',
+      email: invite.email.toLowerCase(),
+      phone: invite.phone || fbUser.phoneNumber || '',
+      branchId: invite.branchId || undefined,
+      subjects: invite.subjects || undefined,
+      avatar: fbUser.photoURL || undefined
+    };
+
+    try {
+      await setDoc(doc(db, 'users', fbUser.uid), cleanFirestoreData({
+        ...claimedUser,
+        uid: fbUser.uid,
+        loginMethod: 'google_oauth',
+        createdAt: new Date().toISOString()
+      }), { merge: true });
+      await deleteEmailInvite(invite.email);
+    } catch (err) {
+      console.warn('Could not finalize email invite claim:', err);
+      return null;
+    }
+
+    return claimedUser;
+  };
+
   const findOrganizationForUser = async (
     email?: string | null,
     phone?: string | null,
@@ -324,6 +360,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
             setSession(newSession);
             localStorage.setItem('vidyaos_current_org_id', orgId);
+            return;
+          }
+
+          const claimed = await claimEmailInviteIfPresent(fbUser);
+          if (claimed) {
+            const nextSession: AuthSession = {
+              user: claimed,
+              orgId: claimed.orgId,
+              createdAt: Date.now(),
+              expiresAt: Date.now() + SESSION_DURATION_HOURS * 60 * 60 * 1000,
+              loginMethod: 'google_oauth'
+            };
+            setSession(nextSession);
+            localStorage.setItem('vidyaos_current_org_id', claimed.orgId);
             return;
           }
 
@@ -546,6 +596,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               };
               setSession(nextSession);
               localStorage.setItem('vidyaos_current_org_id', resolvedUser.orgId);
+              return;
+            }
+
+            const claimed = await claimEmailInviteIfPresent(fbUser);
+            if (claimed) {
+              const nextSession: AuthSession = {
+                user: claimed,
+                orgId: claimed.orgId,
+                createdAt: Date.now(),
+                expiresAt: Date.now() + SESSION_DURATION_HOURS * 60 * 60 * 1000,
+                loginMethod: 'google_oauth'
+              };
+              setSession(nextSession);
+              localStorage.setItem('vidyaos_current_org_id', claimed.orgId);
               return;
             }
 

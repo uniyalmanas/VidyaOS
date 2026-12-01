@@ -85,7 +85,7 @@ import {
   MAX_INSTALLMENTS,
   DEFAULT_INSTALLMENT_INTERVAL_DAYS
 } from '../../lib/installments';
-import { requestPaymentLink, requestCloudSkuPurchase, subscribeToPaymentLinks } from '../../lib/firestoreService';
+import { requestPaymentLink, subscribeToPaymentLinks, persistEmailInvite } from '../../lib/firestoreService';
 import { resolveEntitlements, hasSku, withinStudentCap, entitlementSummary, skuNextRenewal } from '../../lib/entitlements';
 import { usageBoard, estimatedMonthlyCloudCost, skuGrantLabel, storeCatalog } from '../../lib/cloudStore';
 import { EditProfileModal } from '../profile/EditProfileModal';
@@ -345,6 +345,9 @@ export const AdminDashboard: React.FC = () => {
   const [installmentInvoiceId, setInstallmentInvoiceId] = useState<string | null>(null);
   const [showInstallmentsModal, setShowInstallmentsModal] = useState<boolean>(false);
 
+  const [allottingTeacher, setAllottingTeacher] = useState<Teacher | null>(null);
+  const [allottedBatchIds, setAllottedBatchIds] = useState<string[]>([]);
+
   // Vacate / Remove confirmation states
   const [teacherToVacate, setTeacherToVacate] = useState<Teacher | null>(null);
   const [studentToVacate, setStudentToVacate] = useState<Student | null>(null);
@@ -522,6 +525,7 @@ export const AdminDashboard: React.FC = () => {
   // mobile number, so the student needs a number of their own — reusing the
   // parent's would make both Firebase accounts collide.
   const [stStudentPhone, setStStudentPhone] = useState<string>('');
+  const [stEmail, setStEmail] = useState<string>('');
   const [stGender, setStGender] = useState<'' | 'Male' | 'Female' | 'Other'>('');
   const [stStudentPassword, setStStudentPassword] = useState<string>('');
   const [stParentPassword, setStParentPassword] = useState<string>('');
@@ -999,6 +1003,7 @@ export const AdminDashboard: React.FC = () => {
     setStSchool('');
     setStPhone('');
     setStStudentPhone('');
+    setStEmail('');
     setStGender('');
     setStStudentPassword('');
     setStParentPassword('');
@@ -1025,6 +1030,7 @@ export const AdminDashboard: React.FC = () => {
     setStFather('');
     setStGender('');
     setStStudentPhone('');
+    setStEmail('');
     setStStudentPassword('');
     setStParentPassword('');
     setShowStudentPassword(false);
@@ -1133,6 +1139,7 @@ export const AdminDashboard: React.FC = () => {
         dateOfBirth: '',
         admissionDate: new Date().toISOString().split('T')[0],
         phone: studentDigits ? `+91 ${studentDigits}` : stPhone,
+        email: stEmail.trim().toLowerCase() || undefined,
         address: '',
         avatar: stAvatar.trim() || undefined,
         batchIds: stBatchIds,
@@ -1144,6 +1151,20 @@ export const AdminDashboard: React.FC = () => {
         },
         status: 'active'
       });
+
+      // Step 2b: if a Gmail/email was provided, register an invite so the student can sign in via Google Sign-In.
+      if (stEmail.trim().includes('@')) {
+        void persistEmailInvite({
+          email: stEmail.trim().toLowerCase(),
+          orgId: currentOrg.id,
+          role: 'STUDENT',
+          memberId: newStudent.id,
+          name: newStudent.name,
+          phone: newStudent.phone,
+          branchId: newStudent.branchId,
+          createdAt: new Date().toISOString()
+        });
+      }
 
       // Step 3: backfill the parent profile with this child's id.
       if (parentAuthUid) {
@@ -1298,42 +1319,45 @@ export const AdminDashboard: React.FC = () => {
     }
 
     const assignedPassword = teacherPassword.trim();
-    if (assignedPassword.length < 8) {
+    const rawTeacherEmail = teacherEmail.trim().toLowerCase();
+    if (!assignedPassword && !rawTeacherEmail.includes('@')) {
+      showToast('Provide either a login password (8+ chars) or a valid Gmail address for Google Sign-In.', 'error');
+      return;
+    }
+    if (assignedPassword && assignedPassword.length < 8) {
       showToast('Faculty password must be at least 8 characters long.', 'error');
       return;
     }
-    const assignedEmail = teacherEmail.trim() || `${teacherName.toLowerCase().replace(/\s+/g, '.')}@${currentOrg.slug || currentOrg.id}.in`;
+    const assignedEmail = rawTeacherEmail || `${teacherName.toLowerCase().replace(/\s+/g, '.')}@${currentOrg.slug || currentOrg.id}.in`;
 
-    // Step 1: Provision Firebase Auth account + Firestore user profile.
-    // registerUserCredentials is atomic: if the Firestore write fails after Auth
-    // account creation, it throws an error so we don't have orphan records.
-    let authUid: string;
-    try {
-      authUid = await registerUserCredentials(
-        cleanDigits,
-        assignedPassword,
-        'TEACHER',
-        teacherName.trim(),
-        assignedEmail,
-        currentOrg.id
-      );
-    } catch (credErr: any) {
-      const errMsg = credErr instanceof Error ? credErr.message : String(credErr);
-      // Provide specific, actionable error messages
-      if (errMsg.includes('mobile number already exists')) {
-        showToast(`An authentication account with mobile +91 ${cleanDigits} already exists. If this teacher was previously registered, they can log in directly. Otherwise, ask them to reset their password.`, 'error');
-      } else if (errMsg.includes('10-digit')) {
-        showToast('Please enter a valid 10-digit mobile number for the faculty member.', 'error');
-      } else if (errMsg.includes('8 characters')) {
-        showToast('The faculty password must be at least 8 characters long.', 'error');
-      } else {
-        showToast(`Could not create faculty account: ${errMsg}`, 'error');
+    // Step 1: Provision Firebase Auth account + Firestore user profile if password is provided.
+    let authUid = '';
+    if (assignedPassword) {
+      try {
+        authUid = await registerUserCredentials(
+          cleanDigits,
+          assignedPassword,
+          'TEACHER',
+          teacherName.trim(),
+          assignedEmail,
+          currentOrg.id
+        );
+      } catch (credErr: any) {
+        const errMsg = credErr instanceof Error ? credErr.message : String(credErr);
+        if (errMsg.includes('mobile number already exists')) {
+          showToast(`An authentication account with mobile +91 ${cleanDigits} already exists. If this teacher was previously registered, they can log in directly. Otherwise, ask them to reset their password.`, 'error');
+        } else if (errMsg.includes('10-digit')) {
+          showToast('Please enter a valid 10-digit mobile number for the faculty member.', 'error');
+        } else if (errMsg.includes('8 characters')) {
+          showToast('The faculty password must be at least 8 characters long.', 'error');
+        } else {
+          showToast(`Could not create faculty account: ${errMsg}`, 'error');
+        }
+        return;
       }
-      return;
     }
 
     // Step 2: Create teacher profile document in the teachers collection.
-    // This references the Firebase Auth UID — no password is ever stored here.
     const newTeacher = addTeacher({
       branchId: currentOrg.branches[0]?.id || 'branch-1',
       userId: authUid,
@@ -1343,10 +1367,24 @@ export const AdminDashboard: React.FC = () => {
       qualification: teacherQualification.trim() || 'Graduate / Subject Specialist',
       subjects: teacherSubject.split(',').map(s => s.trim()).filter(Boolean),
       salary: teacherSalary || 35000,
-      assignedBatchIds: [], // Admin assigns batches separately to avoid unintended assignments
+      assignedBatchIds: [], // Admin assigns batches separately
       avatar: teacherAvatar.trim() || undefined,
       status: 'active'
     });
+
+    if (rawTeacherEmail.includes('@')) {
+      void persistEmailInvite({
+        email: rawTeacherEmail,
+        orgId: currentOrg.id,
+        role: 'TEACHER',
+        memberId: newTeacher.id,
+        name: newTeacher.name,
+        phone: newTeacher.phone,
+        branchId: newTeacher.branchId,
+        subjects: newTeacher.subjects,
+        createdAt: new Date().toISOString()
+      });
+    }
 
     recordAudit({
       action: 'create',
@@ -3948,7 +3986,7 @@ export const AdminDashboard: React.FC = () => {
       )}
 
       {/* 12. TEACHERS DIRECTORY */}
-      {!isStaff && currentModule === 'teachers' && (
+      {currentModule === 'teachers' && (
         <div className="space-y-4">
           {/* Faculty KPI Quick Strip */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -4137,9 +4175,27 @@ export const AdminDashboard: React.FC = () => {
                             </div>
 
                             {/* Assigned Batches Chips */}
-                            <div className="space-y-1">
-                              <div className="text-[10px] uppercase font-bold tracking-wider text-[#5F6368] dark:text-[#9AA0A6]">
-                                Assigned Batches ({assignedBatches.length})
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="text-[10px] uppercase font-bold tracking-wider text-[#5F6368] dark:text-[#9AA0A6]">
+                                  Assigned Batches ({assignedBatches.length})
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const currentIds = Array.from(
+                                      new Set([
+                                        ...(t.assignedBatchIds || []),
+                                        ...batches.filter(b => b.teacherId === t.id).map(b => b.id)
+                                      ])
+                                    );
+                                    setAllottingTeacher(t);
+                                    setAllottedBatchIds(currentIds);
+                                  }}
+                                  className="text-[11px] font-semibold text-[var(--fb-primary)] hover:underline cursor-pointer"
+                                >
+                                  + Allot Batches
+                                </button>
                               </div>
                               <div className="flex flex-wrap gap-1">
                                 {assignedBatches.length > 0 ? (
@@ -4820,6 +4876,19 @@ export const AdminDashboard: React.FC = () => {
                 </div>
               </div>
 
+              <div>
+                <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">
+                  Student Gmail / Email (Optional — enables Google Sign-In)
+                </label>
+                <input
+                  type="email"
+                  placeholder="student@gmail.com"
+                  value={stEmail}
+                  onChange={e => setStEmail(e.target.value)}
+                  className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Father / Guardian Name (Optional)</label>
@@ -5104,10 +5173,10 @@ export const AdminDashboard: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Email Address</label>
+                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Gmail / Email Address</label>
                   <input
                     type="email"
-                    placeholder="teacher@coaching.in"
+                    placeholder="teacher@gmail.com (enables Google Sign-In)"
                     value={teacherEmail}
                     onChange={e => setTeacherEmail(e.target.value)}
                     className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
@@ -5120,7 +5189,7 @@ export const AdminDashboard: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <label className="text-[#B06000] dark:text-[#FFCA28] font-bold flex items-center gap-1.5">
                     <KeyRound className="w-3.5 h-3.5" />
-                    <span>Faculty Login Password *</span>
+                    <span>Faculty Login Password {teacherEmail.trim().includes('@') ? '(Optional with Gmail)' : '*'}</span>
                   </label>
                   <span className="text-[10px] text-amber-700 dark:text-amber-300 font-mono font-semibold">
                     No default password
@@ -5129,11 +5198,11 @@ export const AdminDashboard: React.FC = () => {
                 <div className="relative">
                   <input
                     type={showTeacherPassword ? 'text' : 'password'}
-                    required
+                    required={!teacherEmail.trim().includes('@')}
                     value={teacherPassword}
                     onChange={e => setTeacherPassword(e.target.value)}
                     minLength={8}
-                    placeholder="Enter a unique password (min 8 characters)"
+                    placeholder={teacherEmail.trim().includes('@') ? 'Optional (can sign in with Gmail)' : 'Enter a unique password (min 8 characters)'}
                     className="w-full border border-amber-500/40 bg-white dark:bg-[#1E1F20] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2 font-mono pr-9 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500/40"
                   />
                   <button
@@ -6434,6 +6503,127 @@ export const AdminDashboard: React.FC = () => {
         </motion.div>
         );
       })()}
+      </AnimatePresence>
+
+      {/* MODAL: Allot Batches to Faculty */}
+      <AnimatePresence>
+      {allottingTeacher && (
+        <motion.div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+        >
+          <motion.div
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-lg rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4 max-h-[88vh] flex flex-col"
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 6 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 30, mass: 0.7 }}
+          >
+            <div>
+              <h3 className="font-google-sans font-bold text-base text-[#202124] dark:text-[#E8EAED]">
+                Allot Batches · {allottingTeacher.name}
+              </h3>
+              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">
+                Select which batches this faculty member teaches. They will immediately see these batches for attendance, homework, marks, and timetable.
+              </p>
+            </div>
+
+            {batches.length === 0 ? (
+              <div className="py-8 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6]">
+                No batches created yet. Create a batch first from the Batches tab.
+              </div>
+            ) : (
+              <div className="space-y-2 overflow-y-auto pr-1 custom-scrollbar flex-1">
+                {batches.map(b => {
+                  const checked = allottedBatchIds.includes(b.id);
+                  const currentHolder = b.teacherId && b.teacherId !== allottingTeacher.id
+                    ? teachers.find(x => x.id === b.teacherId)
+                    : null;
+                  return (
+                    <label
+                      key={b.id}
+                      className={`flex items-start justify-between gap-3 p-3 rounded-xl border cursor-pointer transition text-xs ${
+                        checked
+                          ? 'border-[var(--fb-primary)] bg-[var(--fb-primary-subtle)]'
+                          : 'border-[var(--fb-border)] bg-[var(--fb-bg-app)] hover:border-[var(--fb-border-strong)]'
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setAllottedBatchIds(prev =>
+                              prev.includes(b.id)
+                                ? prev.filter(id => id !== b.id)
+                                : [...prev, b.id]
+                            )
+                          }
+                          className="mt-0.5 w-4 h-4 accent-[var(--fb-primary)]"
+                        />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[#202124] dark:text-[#E8EAED] truncate">
+                            {b.name}
+                          </div>
+                          <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
+                            {b.subject} · {b.classGrade} · {b.timeSlot}
+                          </div>
+                          {currentHolder && (
+                            <div className="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5">
+                              Currently assigned to {currentHolder.name} (will reassign)
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono text-[#5F6368] dark:text-[#9AA0A6] flex-shrink-0">
+                        {b.studentIds?.length || 0} students
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex justify-end space-x-2 pt-3 border-t border-[#DADCE0] dark:border-[#3C4043]">
+              <ConsoleButton
+                type="button"
+                variant="ghost"
+                onClick={() => setAllottingTeacher(null)}
+              >
+                Cancel
+              </ConsoleButton>
+              <ConsoleButton
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  const target = allottingTeacher;
+                  updateTeacher(target.id, { assignedBatchIds: allottedBatchIds });
+                  batches.forEach(b => {
+                    if (allottedBatchIds.includes(b.id) && b.teacherId !== target.id) {
+                      updateBatch(b.id, { teacherId: target.id });
+                    } else if (!allottedBatchIds.includes(b.id) && b.teacherId === target.id) {
+                      updateBatch(b.id, { teacherId: '' });
+                    }
+                  });
+                  recordAudit({
+                    action: 'update',
+                    targetType: 'teacher',
+                    targetId: target.id,
+                    summary: `Allotted ${allottedBatchIds.length} batch(es) to ${target.name}.`
+                  });
+                  showToast(`✓ Allotted ${allottedBatchIds.length} batch(es) to ${target.name}.`, 'success');
+                  setAllottingTeacher(null);
+                }}
+              >
+                Save Batch Allotment ({allottedBatchIds.length})
+              </ConsoleButton>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
       </AnimatePresence>
 
       {/* F9 — print-ready student ID card + Transfer Certificate */}

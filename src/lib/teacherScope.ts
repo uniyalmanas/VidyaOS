@@ -15,12 +15,19 @@ import { Batch, Teacher } from '../types';
  * or missing link should show a faculty member nothing, never somebody else's
  * attendance roster.
  */
-export function selectTeacherBatches(batches: Batch[], teachers: Teacher[], userId: string): Batch[] {
-  if (!userId) return [];
+export function selectTeacherBatches(
+  batches: Batch[],
+  teachers: Teacher[],
+  userId: string,
+  userEmail?: string
+): Batch[] {
+  if (!userId && !userEmail) return [];
 
+  const cleanEmail = userEmail?.trim().toLowerCase();
   const teacher =
     teachers.find(t => t.userId === userId) ||
-    teachers.find(t => t.id === userId);
+    teachers.find(t => t.id === userId) ||
+    (cleanEmail ? teachers.find(t => t.email?.trim().toLowerCase() === cleanEmail) : undefined);
   if (!teacher) return [];
 
   const claimed = new Set(teacher.assignedBatchIds || []);

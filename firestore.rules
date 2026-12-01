@@ -105,7 +105,8 @@ service cloud.firestore {
          resource.data.orgId != null && getUserOrgId() == resource.data.orgId)
       );
 
-      // Self-registration is restricted to the owner profile of an organization the caller owns.
+      // Self-registration is restricted to the owner profile of an organization the caller owns,
+      // or a user claiming a valid Gmail-based invite in email_invites/{email}.
       // Other roles must be provisioned by an existing center admin or platform owner.
       allow create: if isSignedIn() && (
         (request.auth.uid == userId &&
@@ -113,6 +114,14 @@ service cloud.firestore {
          request.resource.data.role == 'CENTER_ADMIN' &&
          request.resource.data.orgId is string &&
          ownsOrganization(request.resource.data.orgId)) ||
+        (request.auth.uid == userId &&
+         request.resource.data.uid == request.auth.uid &&
+         'email' in request.auth.token &&
+         request.auth.token.email != null &&
+         exists(/databases/$(database)/documents/email_invites/$(request.auth.token.email.lower())) &&
+         get(/databases/$(database)/documents/email_invites/$(request.auth.token.email.lower())).data.orgId == request.resource.data.orgId &&
+         get(/databases/$(database)/documents/email_invites/$(request.auth.token.email.lower())).data.role == request.resource.data.role &&
+         request.resource.data.role in ['TEACHER', 'STUDENT']) ||
         isPlatformOwner() ||
         (isCenterAdmin() && hasUserDoc() &&
          request.resource.data.orgId == getUserOrgId() &&
@@ -138,6 +147,59 @@ service cloud.firestore {
 
       // Only Platform Owner can permanently delete user records
       allow delete: if isPlatformOwner();
+    }
+
+    // ------------------------------------------------------------------------
+    // EMAIL INVITES (GMAIL-BASED STUDENT & FACULTY ONBOARDING)
+    // ------------------------------------------------------------------------
+    function isValidEmailInvite(data, inviteEmail) {
+      return data.keys().hasOnly([
+          'email', 'orgId', 'role', 'memberId', 'name',
+          'phone', 'branchId', 'subjects', 'createdAt'
+        ]) &&
+        data.keys().hasAll(['email', 'orgId', 'role', 'memberId', 'name', 'createdAt']) &&
+        data.email is string && data.email == inviteEmail &&
+        data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.role in ['TEACHER', 'STUDENT'] &&
+        data.memberId is string && data.memberId.size() >= 1 && data.memberId.size() <= 150 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('phone' in data) || data.phone == null ||
+          (data.phone is string && data.phone.size() <= 30)) &&
+        (!('branchId' in data) || data.branchId == null ||
+          (data.branchId is string && data.branchId.size() <= 100)) &&
+        (!('subjects' in data) || data.subjects == null ||
+          (data.subjects is list && data.subjects.size() <= 30)) &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    match /email_invites/{inviteEmail} {
+      // Only the invited user (matching verified token email) can fetch their own invite.
+      allow get: if isSignedIn() &&
+        'email' in request.auth.token &&
+        request.auth.token.email != null &&
+        request.auth.token.email.lower() == inviteEmail;
+
+      // Prevent email enumeration across invites.
+      allow list: if false;
+
+      // Center staff or admin can create/update invites for TEACHER or STUDENT in their org.
+      allow create: if isSignedIn() &&
+        isCenterStaffOrAdmin(request.resource.data.orgId) &&
+        isValidEmailInvite(request.resource.data, inviteEmail);
+
+      allow update: if isSignedIn() &&
+        isCenterStaffOrAdmin(request.resource.data.orgId) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        isValidEmailInvite(request.resource.data, inviteEmail);
+
+      // Center staff/admin of that org or the invited user (upon claiming) can delete the invite.
+      allow delete: if isSignedIn() && (
+        isCenterStaffOrAdmin(resource.data.orgId) ||
+        ('email' in request.auth.token &&
+         request.auth.token.email != null &&
+         request.auth.token.email.lower() == inviteEmail)
+      );
     }
 
     // ------------------------------------------------------------------------

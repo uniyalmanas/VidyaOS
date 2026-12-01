@@ -9,6 +9,7 @@ import {
   arrayRemove,
   collection,
   onSnapshot,
+  getDoc,
   getDocs,
   query,
   where,
@@ -2321,5 +2322,57 @@ export async function toggleChatReactionFirestore(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `chatMessages/${messageId}`);
+  }
+}
+
+export interface EmailInvite {
+  email: string;
+  orgId: string;
+  role: 'TEACHER' | 'STUDENT';
+  memberId: string;
+  name: string;
+  phone?: string;
+  branchId?: string;
+  subjects?: string[];
+  createdAt: string;
+}
+
+/**
+ * Registers an email invite so a Student or Faculty member onboarded with a Gmail
+ * address can sign in with Google Sign-In and automatically claim their portal account.
+ */
+export async function persistEmailInvite(invite: EmailInvite): Promise<void> {
+  const cleanEmail = invite.email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) return;
+  try {
+    await setDoc(doc(db, 'email_invites', cleanEmail), cleanFirestoreData({
+      ...invite,
+      email: cleanEmail
+    }));
+  } catch (error) {
+    console.warn(`Could not persist email invite (${cleanEmail}):`, error);
+  }
+}
+
+export async function getEmailInvite(email: string): Promise<EmailInvite | null> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) return null;
+  try {
+    const snap = await getDoc(doc(db, 'email_invites', cleanEmail));
+    if (!snap.exists()) return null;
+    return snap.data() as EmailInvite;
+  } catch (error) {
+    console.warn(`Could not read email invite (${cleanEmail}):`, error);
+    return null;
+  }
+}
+
+export async function deleteEmailInvite(email: string): Promise<void> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail) return;
+  try {
+    await deleteDoc(doc(db, 'email_invites', cleanEmail));
+  } catch (error) {
+    console.warn(`Could not delete email invite (${cleanEmail}):`, error);
   }
 }
