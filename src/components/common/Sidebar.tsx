@@ -288,9 +288,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onMouseDown={handleMouseDown}
             onTouchStart={handleTouchStart}
             onDoubleClick={handleDoubleClick}
-            className={`hidden md:flex items-center justify-center absolute top-0 -right-1 w-2.5 h-full cursor-col-resize z-30 group select-none transition-colors ${
-              isResizing ? 'bg-[var(--fb-primary)]' : 'hover:bg-[var(--fb-primary)]/40'
-            }`}
+            className="hidden md:flex items-center justify-center absolute top-0 -right-1 w-2.5 h-full cursor-col-resize z-30 group select-none"
             title="Drag to resize sidebar width · Double-click to reset (248px)"
             aria-label="Drag to resize sidebar width"
           >
@@ -298,8 +296,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div
               className={`w-1 h-8 rounded-full transition-all duration-150 ${
                 isResizing
-                  ? 'bg-slate-900 dark:bg-white scale-y-125'
-                  : 'bg-transparent group-hover:bg-[var(--fb-primary)]'
+                  ? 'bg-slate-500 dark:bg-slate-300 scale-y-125'
+                  : 'bg-transparent group-hover:bg-slate-300 dark:group-hover:bg-slate-600'
               }`}
             />
           </div>
