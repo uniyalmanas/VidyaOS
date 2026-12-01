@@ -39,6 +39,8 @@ export interface NavGroup {
     id: string;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
+    iconColor?: string;
+    iconBg?: string;
     badge?: string | number;
     badgeColor?: string;
   }[];
@@ -165,40 +167,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       title: 'CORE OPERATIONS',
       items: [
-        { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-        { id: 'students', label: 'Students', icon: Users, badge: students.length },
-        { id: 'batches', label: 'Batches', icon: BookOpen, badge: batches.length },
-        { id: 'rollover', label: 'New Academic Year', icon: CalendarDays },
-        { id: 'attendance', label: 'Attendance', icon: CalendarCheck },
+        { id: 'overview', label: 'Overview', icon: LayoutDashboard, iconColor: 'text-indigo-600 dark:text-indigo-400', iconBg: 'bg-indigo-500/12' },
+        { id: 'students', label: 'Students', icon: Users, iconColor: 'text-sky-600 dark:text-sky-400', iconBg: 'bg-sky-500/12', badge: students.length },
+        { id: 'batches', label: 'Batches', icon: BookOpen, iconColor: 'text-violet-600 dark:text-violet-400', iconBg: 'bg-violet-500/12', badge: batches.length },
+        { id: 'rollover', label: 'New Academic Year', icon: CalendarDays, iconColor: 'text-teal-600 dark:text-teal-400', iconBg: 'bg-teal-500/12' },
+        { id: 'attendance', label: 'Attendance', icon: CalendarCheck, iconColor: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-500/12' },
         {
           id: 'fees',
           label: 'Fees & Invoicing',
           icon: CreditCard,
+          iconColor: 'text-rose-600 dark:text-rose-400',
+          iconBg: 'bg-rose-500/12',
           badge: pendingInvoicesCount > 0 ? `${pendingInvoicesCount} due` : undefined,
-          badgeColor: 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 font-bold'
+          badgeColor: 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 font-bold'
         }
       ]
     },
     {
       title: 'ACADEMICS',
       items: [
-        { id: 'timetable', label: 'Timetable', icon: Clock },
-        { id: 'exams', label: 'Exams & Marks', icon: Award },
-        { id: 'assignments', label: 'Homework', icon: FileText },
-        { id: 'materials', label: 'Study Notes', icon: FolderOpen },
-        { id: 'syllabus', label: 'Syllabus', icon: ListChecks }
+        { id: 'timetable', label: 'Timetable', icon: Clock, iconColor: 'text-cyan-600 dark:text-cyan-400', iconBg: 'bg-cyan-500/12' },
+        { id: 'exams', label: 'Exams & Marks', icon: Award, iconColor: 'text-fuchsia-600 dark:text-fuchsia-400', iconBg: 'bg-fuchsia-500/12' },
+        { id: 'assignments', label: 'Homework', icon: FileText, iconColor: 'text-purple-600 dark:text-purple-400', iconBg: 'bg-purple-500/12' },
+        { id: 'materials', label: 'Study Notes', icon: FolderOpen, iconColor: 'text-sky-600 dark:text-sky-400', iconBg: 'bg-sky-500/12' },
+        { id: 'syllabus', label: 'Syllabus', icon: ListChecks, iconColor: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-500/12' }
       ]
     },
     {
       title: 'PEOPLE',
       items: [
-        { id: 'directory', label: 'All People', icon: Contact, badge: peopleCount },
-        { id: 'inquiries', label: 'Inquiries', icon: PhoneIncoming, badge: freshLeadsCount > 0 ? freshLeadsCount : undefined, badgeColor: 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 font-bold' },
-        { id: 'leaves', label: 'Leaves', icon: CalendarDays, badge: pendingLeaveCount > 0 ? `${pendingLeaveCount} due` : undefined, badgeColor: 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 font-bold' },
-        { id: 'teachers', label: 'Faculty', icon: UserCheck, badge: teachers.length },
-        { id: 'staffops', label: 'Staff Ops', icon: Wallet },
-        { id: 'parents', label: 'Parents', icon: HeartHandshake },
-        { id: 'ptm', label: 'PTM Meetings', icon: CalendarClock }
+        { id: 'directory', label: 'All People', icon: Contact, iconColor: 'text-indigo-600 dark:text-indigo-400', iconBg: 'bg-indigo-500/12', badge: peopleCount },
+        { id: 'inquiries', label: 'Inquiries', icon: PhoneIncoming, iconColor: 'text-pink-600 dark:text-pink-400', iconBg: 'bg-pink-500/12', badge: freshLeadsCount > 0 ? freshLeadsCount : undefined, badgeColor: 'bg-pink-100 text-pink-700 dark:bg-pink-950/80 dark:text-pink-300 font-bold' },
+        { id: 'leaves', label: 'Leaves', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400', iconBg: 'bg-rose-500/12', badge: pendingLeaveCount > 0 ? `${pendingLeaveCount} due` : undefined, badgeColor: 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 font-bold' },
+        { id: 'teachers', label: 'Faculty', icon: UserCheck, iconColor: 'text-violet-600 dark:text-violet-400', iconBg: 'bg-violet-500/12', badge: teachers.length },
+        { id: 'staffops', label: 'Staff Ops', icon: Wallet, iconColor: 'text-teal-600 dark:text-teal-400', iconBg: 'bg-teal-500/12' },
+        { id: 'parents', label: 'Parents', icon: HeartHandshake, iconColor: 'text-pink-600 dark:text-pink-400', iconBg: 'bg-pink-500/12' },
+        { id: 'ptm', label: 'PTM Meetings', icon: CalendarClock, iconColor: 'text-cyan-600 dark:text-cyan-400', iconBg: 'bg-cyan-500/12' }
       ]
     },
     {
@@ -208,21 +212,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
           id: 'discussions',
           label: 'VidyaChat (Slack)',
           icon: MessageSquare,
+          iconColor: 'text-emerald-600 dark:text-emerald-400',
+          iconBg: 'bg-emerald-500/12',
           badge: 'Live',
           badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold'
         },
-        { id: 'announcements', label: 'Announcements', icon: Megaphone, badge: announcements.length }
+        { id: 'announcements', label: 'Announcements', icon: Megaphone, iconColor: 'text-rose-600 dark:text-rose-400', iconBg: 'bg-rose-500/12', badge: announcements.length }
       ]
     },
     {
       title: 'REPORTS & SYSTEM',
       items: [
-        { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-        { id: 'finance', label: 'Profit & Loss', icon: PieChart },
-        { id: 'reports', label: 'Reports Export', icon: FileSpreadsheet },
-        { id: 'audit', label: 'Audit Trail', icon: History },
-        { id: 'settings', label: 'Center Settings', icon: Settings },
-        { id: 'subscription', label: 'Billing & Plan', icon: ShieldCheck }
+        { id: 'analytics', label: 'Analytics', icon: BarChart3, iconColor: 'text-indigo-600 dark:text-indigo-400', iconBg: 'bg-indigo-500/12' },
+        { id: 'finance', label: 'Profit & Loss', icon: PieChart, iconColor: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-500/12' },
+        { id: 'reports', label: 'Reports Export', icon: FileSpreadsheet, iconColor: 'text-teal-600 dark:text-teal-400', iconBg: 'bg-teal-500/12' },
+        { id: 'audit', label: 'Audit Trail', icon: History, iconColor: 'text-purple-600 dark:text-purple-400', iconBg: 'bg-purple-500/12' },
+        { id: 'settings', label: 'Center Settings', icon: Settings, iconColor: 'text-slate-600 dark:text-slate-300', iconBg: 'bg-slate-500/12' },
+        { id: 'subscription', label: 'Billing & Plan', icon: ShieldCheck, iconColor: 'text-cyan-600 dark:text-cyan-400', iconBg: 'bg-cyan-500/12' }
       ]
     }
   ];
@@ -364,11 +370,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                     aria-label={item.label}
                     title={isCollapsed ? item.label : undefined}
-                    className={`w-full flex items-center transition-[color,background-color,box-shadow] duration-150 relative text-left group cursor-pointer rounded-xl text-[13.5px] px-3 py-2 space-x-3 ${
-                      isCollapsed ? 'md:justify-center md:px-2 md:py-2.5 md:space-x-0' : ''
+                    className={`w-full flex items-center transition-[color,background-color,box-shadow] duration-150 relative text-left group cursor-pointer rounded-xl text-[13.5px] px-2.5 py-1.5 space-x-2.5 ${
+                      isCollapsed ? 'md:justify-center md:px-2 md:py-2 md:space-x-0' : ''
                     } ${
                       isActive
-                        ? 'bg-[var(--fb-primary-subtle)] font-semibold text-[var(--fb-primary)]'
+                        ? 'bg-[var(--fb-primary)] font-semibold text-white shadow-sm shadow-blue-600/25'
                         : 'text-[var(--fb-text-secondary)] font-medium hover:bg-[var(--fb-bg-surface-hover)] hover:text-[var(--fb-text-primary)]'
                     }`}
                   >
@@ -377,18 +383,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       <motion.span
                         layoutId="sidebar-active"
                         transition={tSpring}
-                        className="absolute bottom-2 left-1 top-2 w-0.5 rounded-full bg-[var(--fb-primary)]"
+                        className="absolute bottom-2 left-1 top-2 w-1 rounded-full bg-white/90"
                         aria-hidden="true"
                       />
                     )}
 
-                    <Icon
-                      className={`h-[17px] w-[17px] flex-shrink-0 transition-colors ${
+                    <span
+                      className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg transition-transform duration-150 group-hover:scale-105 ${
                         isActive
-                          ? 'text-[var(--fb-primary)]'
-                          : 'text-[var(--fb-text-muted)] group-hover:text-[var(--fb-text-primary)]'
+                          ? 'bg-white/20 text-white'
+                          : `${item.iconBg || 'bg-slate-500/10'} ${item.iconColor || 'text-[var(--fb-text-muted)]'}`
                       }`}
-                    />
+                    >
+                      <Icon className="h-[16px] w-[16px]" />
+                    </span>
 
                     <span className={`flex-1 truncate tracking-tight text-[13.5px] font-apple-text ${isCollapsed ? 'md:hidden' : ''}`}>
                       {item.label}
@@ -396,12 +404,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                     {item.badge !== undefined && !isCollapsed && (
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
-                          item.badgeColor
+                        className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full tabular-nums ${
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : item.badgeColor
                             ? item.badgeColor
-                            : isActive
-                            ? 'bg-[var(--fb-primary)]/10 text-[var(--fb-primary)] dark:bg-[var(--fb-primary)]/20 dark:text-[var(--fb-primary-light)]'
-                            : 'bg-black/[0.04] text-[#86868B] dark:bg-white/[0.08] dark:text-[#86868B]'
+                            : 'bg-black/[0.05] text-[#64748B] dark:bg-white/[0.1] dark:text-[#94A3B8]'
                         }`}
                       >
                         {item.badge}
