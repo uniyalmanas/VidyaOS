@@ -7,14 +7,19 @@ import {
   Award,
   Clock,
   Download,
-  CheckCircle2,
   FileText,
   Check,
   UserCheck,
   MessageSquare,
   Video,
   ListChecks,
-  IdCard
+  IdCard,
+  CreditCard,
+  QrCode,
+  Receipt,
+  Megaphone,
+  CalendarCheck,
+  Sparkles
 } from 'lucide-react';
 import { Student, User } from '../../types';
 import { MOCK_STUDENTS } from '../../data/mockData';
@@ -24,11 +29,13 @@ import { getIndiaDayName } from '../../lib/date';
 import { formatAllIndiaRank } from '../../lib/exams';
 import {
   PageHeader,
+  MetricCard,
   ConsoleCard,
   ConsoleButton,
   StatusChip,
   SubjectThumbnail,
-  EmptyStateIllustration
+  EmptyStateIllustration,
+  CelebrationBurst
 } from '../ui';
 import { PortalHeroBanner } from '../common/PortalHeroBanner';
 import { EditProfileModal } from '../profile/EditProfileModal';
@@ -37,6 +44,16 @@ import { InstituteMessenger } from '../chat/InstituteMessenger';
 import { LeavePortalPanel } from '../leaves/LeavePortalPanel';
 import { motion } from 'motion/react';
 import { easings } from '../../lib/motion';
+
+type StudentTab =
+  | 'schedule'
+  | 'assignments'
+  | 'fees'
+  | 'results'
+  | 'materials'
+  | 'syllabus'
+  | 'leave'
+  | 'discussions';
 
 export const StudentPortal: React.FC = () => {
   const { currentPath, navigate } = useRouter();
@@ -50,13 +67,18 @@ export const StudentPortal: React.FC = () => {
     assignments,
     studyMaterials,
     timetableSlots,
-    announcements
+    announcements,
+    invoices,
+    setActiveUpiModalInvoice,
+    setActiveReceiptInvoice,
+    showToast
   } = useApp();
 
-  const [activeTab, setActiveTab] = useState<'schedule' | 'assignments' | 'results' | 'materials' | 'discussions' | 'leave' | 'syllabus'>(() => {
+  const [activeTab, setActiveTab] = useState<StudentTab>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
       if (path.includes('/assignments')) return 'assignments';
+      if (path.includes('/fees')) return 'fees';
       if (path.includes('/results')) return 'results';
       if (path.includes('/materials')) return 'materials';
       if (path.includes('/syllabus')) return 'syllabus';
@@ -66,10 +88,10 @@ export const StudentPortal: React.FC = () => {
     return 'schedule';
   });
 
-  // Keep activeTab in sync with browser navigation
   useEffect(() => {
     const path = currentPath.toLowerCase();
     if (path.includes('/assignments') && activeTab !== 'assignments') setActiveTab('assignments');
+    else if (path.includes('/fees') && activeTab !== 'fees') setActiveTab('fees');
     else if (path.includes('/results') && activeTab !== 'results') setActiveTab('results');
     else if (path.includes('/materials') && activeTab !== 'materials') setActiveTab('materials');
     else if (path.includes('/syllabus') && activeTab !== 'syllabus') setActiveTab('syllabus');
@@ -82,23 +104,24 @@ export const StudentPortal: React.FC = () => {
 
   const [showEditProfileModal, setShowEditProfileModal] = useState<boolean>(false);
   const [showIdCard, setShowIdCard] = useState<boolean>(false);
-  // Starts empty — nothing is shown as submitted until the student submits it.
   const [submittedTasks, setSubmittedTasks] = useState<{ [id: string]: boolean }>({});
+  const [celebrationTick, setCelebrationTick] = useState<number>(0);
 
-  // Resolve the student record belonging to this signed-in account.
-  // `userId` holds the Firebase Auth UID — the only key that reliably matches a
-  // real login. The remaining branches are legacy/demo fallbacks and none of them
-  // may apply in production: `s.id` is a `stud-*` slug (never a UID), and falling
-  // back to an arbitrary record would show a different student's data.
-  const availableStudents = import.meta.env.DEV ? (students.length > 0 ? students : MOCK_STUDENTS) : students;
+  const availableStudents =
+    students.length > 0 ? students : import.meta.env.DEV ? MOCK_STUDENTS : [];
+  const isPreviewRole =
+    currentUser?.role === 'PLATFORM_OWNER' || currentUser?.role === 'CENTER_ADMIN';
+
   const student: Student | null =
-    availableStudents.find(s => s.userId === currentUser?.id)
-    || availableStudents.find(s => s.id === currentUser?.id)
-    || availableStudents.find(s => !!s.email && !!currentUser?.email && s.email === currentUser.email)
-    || (import.meta.env.DEV
+    availableStudents.find(s => s.userId === currentUser?.id) ||
+    availableStudents.find(s => s.id === currentUser?.id) ||
+    availableStudents.find(
+      s => !!s.email && !!currentUser?.email && s.email === currentUser.email
+    ) ||
+    (import.meta.env.DEV || isPreviewRole
       ? availableStudents.find(s => s.id === 'stud-rahul-10') || availableStudents[0]
-      : undefined)
-    || null;
+      : undefined) ||
+    null;
 
   if (!student) {
     return (
@@ -106,19 +129,23 @@ export const StudentPortal: React.FC = () => {
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.26, ease: easings.outQuart }}
-        className="max-w-5xl mx-auto p-6"
+        className="max-w-4xl mx-auto p-4 sm:p-6"
       >
-        <div className="rounded-3xl border border-dashed border-[#DADCE0] bg-white/70 p-8 text-center dark:border-[#3C4043] dark:bg-[#1E1F20]">
-          <h2 className="text-lg font-bold text-[#1D1D1F] dark:text-[#F5F5F7]">Student workspace is loading</h2>
-          <p className="mt-2 text-sm text-[#5F6368] dark:text-[#9AA0A6]">
-            Your student profile is not available yet. Please refresh or sign in again.
-          </p>
+        <div className="rounded-2xl border border-dashed border-[var(--fb-border-strong)] bg-[var(--fb-bg-surface)] p-6">
+          <EmptyStateIllustration
+            kind="no-students"
+            title="Student profile not linked yet"
+            description="Ask your coaching institute admin to link your mobile number or admit your student profile to unlock schedules, homework, fees, and report cards."
+            actionText="Back to Home"
+            onAction={() => navigate('/')}
+          />
         </div>
       </motion.div>
     );
   }
 
   const enrolledBatches = batches.filter(b => student.batchIds.includes(b.id));
+  const studentSlots = timetableSlots.filter(t => student.batchIds.includes(t.batchId));
 
   const studentUser: User = {
     id: student.id,
@@ -139,18 +166,42 @@ export const StudentPortal: React.FC = () => {
 
   const studentAttendance = attendanceRecords.filter(a => a.studentId === student.id);
   const presentCount = studentAttendance.filter(a => a.status === 'present').length;
-  const attendanceRate = Math.round((presentCount / (studentAttendance.length || 1)) * 100);
+  const attendanceRate =
+    studentAttendance.length > 0
+      ? Math.round((presentCount / studentAttendance.length) * 100)
+      : 100;
 
   const studentResults = examResults.filter(r => r.studentId === student.id);
-  const studentMaterials = studyMaterials.filter(m => !m.batchId || student.batchIds.includes(m.batchId));
+  const latestResult = studentResults[0];
+  const studentMaterials = studyMaterials.filter(
+    m => !m.batchId || student.batchIds.includes(m.batchId)
+  );
   const studentAssignments = assignments.filter(a => student.batchIds.includes(a.batchId));
+  const pendingHomeworkCount = studentAssignments.filter(a => !submittedTasks[a.id]).length;
+
+  const studentInvoices = invoices.filter(i => i.studentId === student.id);
+  const pendingInvoices = studentInvoices.filter(i => i.status !== 'paid');
+  const totalFeeDue = pendingInvoices.reduce(
+    (sum, i) => sum + Math.max(0, (i.netAmount || 0) - (i.paidAmount || 0)),
+    0
+  );
+  const totalFeePaid = studentInvoices.reduce((sum, i) => sum + (i.paidAmount || 0), 0);
+
+  const visibleAnnouncements = announcements.filter(
+    a => a.targetAudience === 'all' || a.targetAudience === 'students'
+  );
 
   const handleToggleSubmit = (assignId: string) => {
-    setSubmittedTasks(prev => ({ ...prev, [assignId]: !prev[assignId] }));
+    const wasDone = !!submittedTasks[assignId];
+    setSubmittedTasks(prev => ({ ...prev, [assignId]: !wasDone }));
+    if (!wasDone) {
+      setCelebrationTick(t => t + 1);
+      showToast('Homework marked as completed!', 'success');
+    }
   };
 
-  const handleSelectTab = (tabId: string) => {
-    setActiveTab(tabId as any);
+  const handleSelectTab = (tabId: StudentTab) => {
+    setActiveTab(tabId);
     if (tabId === 'schedule') {
       navigate('/student');
     } else {
@@ -158,70 +209,128 @@ export const StudentPortal: React.FC = () => {
     }
   };
 
+  const studentTabs: {
+    id: StudentTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    iconColor: string;
+    iconBg: string;
+    badge?: string | number;
+  }[] = [
+    {
+      id: 'schedule',
+      label: 'My Schedule',
+      icon: Clock,
+      iconColor: 'text-sky-600 dark:text-sky-400',
+      iconBg: 'bg-sky-500/12'
+    },
+    {
+      id: 'assignments',
+      label: 'Homework & Tasks',
+      icon: BookOpen,
+      iconColor: 'text-violet-600 dark:text-violet-400',
+      iconBg: 'bg-violet-500/12',
+      badge: pendingHomeworkCount > 0 ? pendingHomeworkCount : undefined
+    },
+    {
+      id: 'fees',
+      label: 'Fees & Receipts',
+      icon: CreditCard,
+      iconColor: 'text-rose-600 dark:text-rose-400',
+      iconBg: 'bg-rose-500/12',
+      badge: totalFeeDue > 0 ? `₹${totalFeeDue.toLocaleString('en-IN')}` : undefined
+    },
+    {
+      id: 'results',
+      label: 'Exam Results',
+      icon: Award,
+      iconColor: 'text-amber-600 dark:text-amber-400',
+      iconBg: 'bg-amber-500/12'
+    },
+    {
+      id: 'materials',
+      label: 'Study Vault',
+      icon: FileText,
+      iconColor: 'text-teal-600 dark:text-teal-400',
+      iconBg: 'bg-teal-500/12'
+    },
+    {
+      id: 'syllabus',
+      label: 'Syllabus',
+      icon: ListChecks,
+      iconColor: 'text-indigo-600 dark:text-indigo-400',
+      iconBg: 'bg-indigo-500/12'
+    },
+    {
+      id: 'leave',
+      label: 'Apply Leave',
+      icon: Calendar,
+      iconColor: 'text-pink-600 dark:text-pink-400',
+      iconBg: 'bg-pink-500/12'
+    },
+    {
+      id: 'discussions',
+      label: 'VidyaChat',
+      icon: MessageSquare,
+      iconColor: 'text-emerald-600 dark:text-emerald-400',
+      iconBg: 'bg-emerald-500/12'
+    }
+  ];
+
   return (
     <div className="mx-auto max-w-[1440px] space-y-3.5 p-3 sm:p-4 lg:p-5">
-      <div className="relative overflow-hidden rounded-[24px] border border-black/[0.06] dark:border-white/[0.08] bg-[radial-gradient(circle_at_top_left,_rgba(120,120,128,0.07),_transparent_24%),linear-gradient(180deg,rgba(255,255,255,0.78),rgba(242,242,244,0.96))] dark:bg-[radial-gradient(circle_at_top_left,_rgba(174,174,178,0.06),_transparent_24%),linear-gradient(180deg,rgba(28,28,30,0.98),rgba(17,17,19,0.96))] p-3 sm:p-4">
-      {/* Student Page Header */}
-      <PageHeader
-        breadcrumbs={
-          activeTab === 'schedule'
-            ? [
-                { label: 'Student Workspace' },
-                { label: student.name }
-              ]
-            : [
-                {
-                  label: 'Student Workspace',
-                  onClick: () => handleSelectTab('schedule')
-                },
-                {
-                  label: student.name,
-                  onClick: () => handleSelectTab('schedule')
-                },
-                {
-                  label:
-                    activeTab === 'assignments'
-                      ? 'HOMEWORK'
-                      : activeTab === 'results'
-                      ? 'REPORT CARDS'
-                      : activeTab === 'materials'
-                      ? 'STUDY NOTES'
-                      : activeTab === 'discussions'
-                      ? 'VIDYACHAT'
-                      : (activeTab as string).toUpperCase()
-                }
-              ]
-        }
-        onBack={activeTab !== 'schedule' ? () => handleSelectTab('schedule') : undefined}
-        title={activeTab === 'schedule' ? student.name : `${student.name} · ${activeTab === 'assignments' ? 'Homework & Tasks' : activeTab === 'results' ? 'Report Cards & Ranks' : (activeTab as string).toUpperCase()}`}
-        subtitle={`${student.classGrade} (${student.board}) · Roll No: ${student.rollNo} · Enrollment: ${student.enrollmentNo} · ${student.schoolName}`}
-        badge={
-          <StatusChip label={`${attendanceRate}% ATTENDANCE`} variant={attendanceRate >= 80 ? 'success' : 'warning'} size="xs" />
-        }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <ConsoleButton
-              variant="secondary"
-              size="sm"
-              icon={<UserCheck className="w-3.5 h-3.5 text-[#1A73E8]" />}
-              onClick={() => setShowEditProfileModal(true)}
-            >
-              Profile
-            </ConsoleButton>
-            <ConsoleButton
-              variant="primary"
-              size="sm"
-              icon={<IdCard className="w-3.5 h-3.5" />}
-              onClick={() => setShowIdCard(true)}
-            >
-              ID Card
-            </ConsoleButton>
-            <span className="text-xs text-[#5F6368] dark:text-[#9AA0A6] font-medium hidden sm:inline">
-              {enrolledBatches.length} Enrolled Batches
-            </span>
-          </div>
-        }
-      />
+      <CelebrationBurst trigger={celebrationTick} label="Homework Completed!" />
+
+      <div className="relative overflow-hidden rounded-[22px] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] p-3 sm:p-4 shadow-xs">
+        <PageHeader
+          breadcrumbs={
+            activeTab === 'schedule'
+              ? [{ label: 'Student Workspace' }, { label: student.name }]
+              : [
+                  { label: 'Student Workspace', onClick: () => handleSelectTab('schedule') },
+                  { label: student.name, onClick: () => handleSelectTab('schedule') },
+                  {
+                    label:
+                      studentTabs.find(t => t.id === activeTab)?.label.toUpperCase() ||
+                      activeTab.toUpperCase()
+                  }
+                ]
+          }
+          onBack={activeTab !== 'schedule' ? () => handleSelectTab('schedule') : undefined}
+          title={
+            activeTab === 'schedule'
+              ? student.name
+              : `${student.name} · ${studentTabs.find(t => t.id === activeTab)?.label || activeTab}`
+          }
+          subtitle={`${student.classGrade} (${student.board}) · Student #${student.integerId || student.rollNo} · ${student.enrollmentNo}${student.schoolName ? ` · ${student.schoolName}` : ''}`}
+          badge={
+            <StatusChip
+              label={`${attendanceRate}% ATTENDANCE`}
+              variant={attendanceRate >= 75 ? 'success' : 'warning'}
+              size="xs"
+            />
+          }
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              <ConsoleButton
+                variant="secondary"
+                size="sm"
+                icon={<UserCheck className="w-3.5 h-3.5 text-[var(--fb-primary)]" />}
+                onClick={() => setShowEditProfileModal(true)}
+              >
+                Profile
+              </ConsoleButton>
+              <ConsoleButton
+                variant="primary"
+                size="sm"
+                icon={<IdCard className="w-3.5 h-3.5" />}
+                onClick={() => setShowIdCard(true)}
+              >
+                ID Card
+              </ConsoleButton>
+            </div>
+          }
+        />
       </div>
 
       {/* Student Hero Banner */}
@@ -245,6 +354,14 @@ export const StudentPortal: React.FC = () => {
               <ConsoleButton
                 variant="secondary"
                 size="sm"
+                icon={<CreditCard className="w-4 h-4 text-rose-500" />}
+                onClick={() => handleSelectTab('fees')}
+              >
+                {totalFeeDue > 0 ? `Pay Fee (₹${totalFeeDue.toLocaleString('en-IN')})` : 'Fee Receipts'}
+              </ConsoleButton>
+              <ConsoleButton
+                variant="secondary"
+                size="sm"
                 icon={<Award className="w-4 h-4 text-amber-500" />}
                 onClick={() => handleSelectTab('results')}
               >
@@ -255,246 +372,521 @@ export const StudentPortal: React.FC = () => {
         />
       )}
 
-      {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-black/[0.08] dark:border-white/[0.08] pb-1 overflow-x-auto custom-scrollbar -mx-2 px-2 sm:mx-0 sm:px-0">
-        {[
-          { id: 'schedule', label: 'My Schedule', icon: Clock },
-          { id: 'assignments', label: 'Homework & Tasks', icon: BookOpen },
-          { id: 'results', label: 'Exam Results', icon: Award },
-          { id: 'materials', label: 'Study Vault', icon: FileText },
-          { id: 'syllabus', label: 'Syllabus', icon: ListChecks },
-          { id: 'leave', label: 'Apply Leave', icon: Calendar },
-          { id: 'discussions', label: 'VidyaChat', icon: MessageSquare }
-        ].map(tab => {
+      {/* Colorful Student KPI Strip */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <MetricCard
+          label="Attendance Rate"
+          value={`${attendanceRate}%`}
+          subtext={
+            studentAttendance.length > 0
+              ? `${presentCount} of ${studentAttendance.length} classes present`
+              : 'No attendance marked yet'
+          }
+          accentColor="#10B981"
+          icon={<CalendarCheck className="h-4 w-4" />}
+          onClick={() => handleSelectTab('leave')}
+        />
+        <MetricCard
+          label="Fee Status"
+          value={totalFeeDue > 0 ? `₹${totalFeeDue.toLocaleString('en-IN')}` : 'Cleared'}
+          subtext={
+            totalFeeDue > 0
+              ? `${pendingInvoices.length} pending invoice${pendingInvoices.length === 1 ? '' : 's'}`
+              : `₹${totalFeePaid.toLocaleString('en-IN')} paid total`
+          }
+          accentColor={totalFeeDue > 0 ? '#EF4444' : '#10B981'}
+          icon={<CreditCard className="h-4 w-4" />}
+          onClick={() => handleSelectTab('fees')}
+        />
+        <MetricCard
+          label="Homework Tasks"
+          value={`${pendingHomeworkCount}`}
+          subtext={
+            studentAssignments.length > 0
+              ? `${studentAssignments.length - pendingHomeworkCount} of ${studentAssignments.length} completed`
+              : 'All caught up'
+          }
+          accentColor="#8B5CF6"
+          icon={<BookOpen className="h-4 w-4" />}
+          onClick={() => handleSelectTab('assignments')}
+        />
+        <MetricCard
+          label="Latest Test Score"
+          value={latestResult ? `${latestResult.percentage}%` : '—'}
+          subtext={
+            latestResult?.rank != null
+              ? `Batch Rank #${latestResult.rank}`
+              : `${studentResults.length} exam${studentResults.length === 1 ? '' : 's'} graded`
+          }
+          accentColor="#F59E0B"
+          icon={<Award className="h-4 w-4" />}
+          onClick={() => handleSelectTab('results')}
+        />
+      </div>
+
+      {/* Color-Coded Tabs */}
+      <div className="flex items-center gap-1.5 border-b border-[var(--fb-border)] pb-2 overflow-x-auto custom-scrollbar">
+        {studentTabs.map(tab => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               onClick={() => handleSelectTab(tab.id)}
-              className={`flex items-center gap-1.5 px-3.5 py-2.5 min-h-[40px] text-xs font-semibold transition cursor-pointer border-b-2 whitespace-nowrap active:scale-95 rounded-t-xl ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-semibold transition cursor-pointer whitespace-nowrap active:scale-95 ${
                 isActive
-                  ? 'border-[#FFA000] text-[#1D1D1F] dark:text-[#F5F5F7] font-bold bg-white/40 dark:bg-white/[0.03]'
-                  : 'border-transparent text-[#86868B] hover:text-[#1D1D1F] dark:hover:text-[#F5F5F7]'
+                  ? 'bg-[var(--fb-primary)] text-white shadow-sm shadow-blue-600/25'
+                  : 'text-[var(--fb-text-secondary)] hover:bg-[var(--fb-bg-surface-hover)] hover:text-[var(--fb-text-primary)]'
               }`}
             >
-              <Icon className="w-3.5 h-3.5 flex-shrink-0" />
+              <span
+                className={`flex h-6 w-6 items-center justify-center rounded-lg ${
+                  isActive ? 'bg-white/20 text-white' : `${tab.iconBg} ${tab.iconColor}`
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+              </span>
               <span>{tab.label}</span>
+              {tab.badge !== undefined && (
+                <span
+                  className={`text-[10.5px] font-bold px-1.5 py-0.5 rounded-full tabular-nums ${
+                    isActive
+                      ? 'bg-white/20 text-white'
+                      : 'bg-rose-500/12 text-rose-600 dark:text-rose-300'
+                  }`}
+                >
+                  {tab.badge}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
 
-      {/* TAB 1: SCHEDULE */}
+      {/* TAB CONTENT */}
       <motion.div
         key={activeTab}
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.26, ease: easings.outQuart }}
-        className="space-y-6"
+        transition={{ duration: 0.24, ease: easings.outQuart }}
+        className="space-y-4"
       >
-      {activeTab === 'schedule' && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <ConsoleCard
-            title="Enrolled Coaching Batches"
-            subtitle="Classrooms and weekly schedules"
-          >
-            <div className="space-y-2.5">
-              {enrolledBatches.map(b => (
-                <div
-                  key={b.id}
-                  className="p-3.5 rounded-2xl border border-black/[0.08] dark:border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.9),rgba(245,247,250,0.7))] dark:bg-[linear-gradient(180deg,rgba(28,28,30,0.95),rgba(20,20,20,0.9))] space-y-1 text-xs shadow-[0_4px_12px_rgba(0,0,0,0.03)]"
-                >
-                  <div className="font-semibold text-sm text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text">{b.name}</div>
-                  <div className="text-[#86868B] font-apple-text">
-                    Schedule: {b.scheduleDays.join(', ')} · {b.timeSlot}
+        {/* TAB 1: SCHEDULE & OVERVIEW */}
+        {activeTab === 'schedule' && (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <ConsoleCard
+                title="Enrolled Coaching Batches"
+                subtitle="Your classrooms, subjects, and weekly timings"
+                icon={<BookOpen className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+              >
+                {enrolledBatches.length === 0 ? (
+                  <EmptyStateIllustration
+                    kind="no-batches"
+                    title="No batches assigned yet"
+                    description="Once your coaching admin assigns you to a batch, your class schedule and faculty details will appear here."
+                  />
+                ) : (
+                  <div className="space-y-2.5">
+                    {enrolledBatches.map(b => (
+                      <div
+                        key={b.id}
+                        className="p-3.5 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)] flex items-start gap-3 text-[13px]"
+                      >
+                        <SubjectThumbnail subject={b.subject} batchName={b.name} size="md" />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="font-semibold text-[14px] text-[var(--fb-text-primary)] truncate">
+                            {b.name}
+                          </div>
+                          <div className="text-[var(--fb-text-secondary)]">
+                            {b.scheduleDays.join(', ') || 'Schedule TBD'} · {b.timeSlot}
+                          </div>
+                          <div className="text-xs text-[var(--fb-text-muted)]">
+                            Classroom: {b.classroom || 'Main Hall'}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                  <div className="text-[11px] text-[#86868B] font-apple-text">Classroom: {b.classroom}</div>
-                </div>
-              ))}
-            </div>
-          </ConsoleCard>
+                )}
+              </ConsoleCard>
 
-          <ConsoleCard
-            title="Weekly Lecture Timings"
-            subtitle="Time slots across assigned subjects"
-          >
-            <div className="space-y-2">
-              {timetableSlots
-                .filter(t => student.batchIds.includes(t.batchId))
-                .map(t => (
-                  <div
-                    key={t.id}
-                    className="p-3 rounded-2xl border border-black/[0.08] dark:border-white/[0.08] bg-white/90 dark:bg-[#1C1C1E]/90 flex items-center justify-between text-xs shadow-[0_4px_12px_rgba(0,0,0,0.02)]"
-                  >
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-bold text-[#FFA000] dark:text-[#FFCA28] text-[11px] uppercase tracking-wide font-apple-text">
-                          {t.dayOfWeek}
+              <ConsoleCard
+                title="Weekly Lecture Timings"
+                subtitle="Live class links and subject timetable"
+                icon={<Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />}
+              >
+                {studentSlots.length === 0 ? (
+                  <EmptyStateIllustration
+                    kind="no-timetable"
+                    title="No timetable slots published"
+                    description="Your weekly lecture grid and online class join links will appear here once scheduled."
+                  />
+                ) : (
+                  <div className="space-y-2">
+                    {studentSlots.map(t => (
+                      <div
+                        key={t.id}
+                        className="p-3 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)] flex items-center justify-between text-[13px] gap-3"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <SubjectThumbnail subject={t.subject} size="sm" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-amber-600 dark:text-amber-400 text-xs uppercase tracking-wide">
+                                {t.dayOfWeek}
+                              </span>
+                              {joinState(t, getIndiaDayName()) === 'live' && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide text-white bg-emerald-600 rounded-full px-1.5 py-0.5">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                                  Live now
+                                </span>
+                              )}
+                            </div>
+                            <div className="font-semibold text-[var(--fb-text-primary)] truncate">
+                              {t.subject}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right space-y-1 flex-shrink-0">
+                          <div className="font-mono text-xs text-[var(--fb-text-secondary)] tabular-nums">
+                            {t.startTime} - {t.endTime}
+                          </div>
+                          <div className="text-[11px] text-[var(--fb-text-muted)]">{t.classroom}</div>
+                          {normalizeMeetUrl(t.meetUrl) && (
+                            <a
+                              href={normalizeMeetUrl(t.meetUrl)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-white bg-[var(--fb-primary)] hover:brightness-110 rounded-full px-2.5 py-1"
+                            >
+                              <Video className="w-3 h-3" />
+                              Join Class
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </ConsoleCard>
+            </div>
+
+            {/* Institute Notices for Students */}
+            <ConsoleCard
+              title="Institute Notices & Announcements"
+              subtitle="Important exam updates, holidays, and center circulars"
+              icon={<Megaphone className="w-4 h-4 text-rose-500" />}
+            >
+              {visibleAnnouncements.length === 0 ? (
+                <EmptyStateIllustration
+                  kind="no-announcements"
+                  title="No new notices"
+                  description="Holiday schedules, test announcements, and circulars from your institute will appear here."
+                />
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {visibleAnnouncements.slice(0, 4).map(ann => (
+                    <div
+                      key={ann.id}
+                      className="p-3.5 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)] space-y-2"
+                    >
+                      {ann.imageUrl && (
+                        <img
+                          src={ann.imageUrl}
+                          alt={ann.title}
+                          loading="lazy"
+                          className="w-full h-28 rounded-lg object-cover border border-[var(--fb-border)]"
+                          onError={e => {
+                            (e.currentTarget as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-sm text-[var(--fb-text-primary)] truncate">
+                          {ann.title}
                         </span>
-                        {joinState(t, getIndiaDayName()) === 'live' && (
-                          <span className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-white bg-[#188038] rounded-full px-1.5 py-0.5 font-apple-text">
-                            <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                            Live now
+                        <span className="text-[11px] text-[var(--fb-text-muted)] font-mono flex-shrink-0">
+                          {ann.createdAt.split('T')[0]}
+                        </span>
+                      </div>
+                      <p className="text-[13px] text-[var(--fb-text-secondary)] leading-relaxed line-clamp-3">
+                        {ann.content}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ConsoleCard>
+          </div>
+        )}
+
+        {/* TAB 2: ASSIGNMENTS */}
+        {activeTab === 'assignments' && (
+          <ConsoleCard
+            title="Homework & NCERT Practice Assignments"
+            subtitle="Coursework, deadlines, and completion status"
+            icon={<BookOpen className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+          >
+            {studentAssignments.length === 0 ? (
+              <EmptyStateIllustration
+                kind="no-assignments"
+                title="No homework assigned yet"
+                description="When your faculty posts daily practice problems or NCERT assignments for your batches, you can track and mark them complete here."
+              />
+            ) : (
+              <div className="space-y-3">
+                {studentAssignments.map(asg => {
+                  const isDone = submittedTasks[asg.id];
+                  return (
+                    <div
+                      key={asg.id}
+                      className="p-4 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px]"
+                    >
+                      <div className="flex items-start gap-3">
+                        <SubjectThumbnail subject={asg.subject} size="md" />
+                        <div className="space-y-1">
+                          <div className="font-semibold text-[15px] text-[var(--fb-text-primary)]">
+                            {asg.title}
+                          </div>
+                          <p className="text-[var(--fb-text-secondary)]">{asg.description}</p>
+                          <div className="text-xs text-[var(--fb-text-muted)]">
+                            Due: {asg.dueDate} · Subject: {asg.subject}
+                          </div>
+                        </div>
+                      </div>
+
+                      <ConsoleButton
+                        variant={isDone ? 'secondary' : 'primary'}
+                        size="sm"
+                        icon={isDone ? <Check className="w-4 h-4 text-emerald-500" /> : <Sparkles className="w-3.5 h-3.5" />}
+                        onClick={() => handleToggleSubmit(asg.id)}
+                      >
+                        {isDone ? 'Completed' : 'Mark as Done'}
+                      </ConsoleButton>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </ConsoleCard>
+        )}
+
+        {/* TAB 3: FEES & RECEIPTS */}
+        {activeTab === 'fees' && (
+          <ConsoleCard
+            title="My Coaching Fees & Digital Receipts"
+            subtitle="Track monthly fee invoices, pay via UPI QR, and download receipts"
+            icon={<CreditCard className="w-4 h-4 text-rose-600 dark:text-rose-400" />}
+          >
+            {studentInvoices.length === 0 ? (
+              <EmptyStateIllustration
+                kind="no-fees"
+                title="No fee invoices issued yet"
+                description="Your coaching fee invoices, due dates, UPI payment QR, and paid digital receipts will appear here."
+              />
+            ) : (
+              <div className="space-y-3">
+                {studentInvoices.map(inv => {
+                  const due = Math.max(0, (inv.netAmount || 0) - (inv.paidAmount || 0));
+                  const isPaid = inv.status === 'paid' || due === 0;
+                  return (
+                    <div
+                      key={inv.id}
+                      className="p-4 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-[15px] text-[var(--fb-text-primary)]">
+                            {inv.title || `Coaching Fee · ${inv.monthYear}`}
                           </span>
+                          <StatusChip
+                            label={isPaid ? 'PAID' : inv.status === 'overdue' ? 'OVERDUE' : 'PENDING'}
+                            variant={isPaid ? 'success' : inv.status === 'overdue' ? 'error' : 'warning'}
+                            size="xs"
+                          />
+                        </div>
+                        <div className="text-[13px] text-[var(--fb-text-secondary)]">
+                          Billed: ₹{(inv.netAmount || 0).toLocaleString('en-IN')} · Paid: ₹
+                          {(inv.paidAmount || 0).toLocaleString('en-IN')} · Due Date: {inv.dueDate}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        {!isPaid && (
+                          <ConsoleButton
+                            variant="primary"
+                            size="sm"
+                            icon={<QrCode className="w-4 h-4" />}
+                            onClick={() => setActiveUpiModalInvoice(inv)}
+                          >
+                            Pay ₹{due.toLocaleString('en-IN')} via UPI
+                          </ConsoleButton>
+                        )}
+                        {(inv.paidAmount || 0) > 0 && (
+                          <ConsoleButton
+                            variant="secondary"
+                            size="sm"
+                            icon={<Receipt className="w-4 h-4 text-emerald-600" />}
+                            onClick={() => setActiveReceiptInvoice(inv)}
+                          >
+                            View Receipt
+                          </ConsoleButton>
                         )}
                       </div>
-                      <div className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text">{t.subject}</div>
                     </div>
-                    <div className="text-right space-y-1">
-                      <div className="font-mono text-[#86868B] tabular-nums">{t.startTime} - {t.endTime}</div>
-                      <div className="text-[10px] text-[#86868B] font-apple-text">{t.classroom}</div>
-                      {normalizeMeetUrl(t.meetUrl) && (
-                        <a
-                          href={normalizeMeetUrl(t.meetUrl)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-white bg-[#1A73E8] hover:brightness-110 rounded-full px-2.5 py-1 font-apple-text"
-                        >
-                          <Video className="w-3 h-3" />
-                          Join Class
-                        </a>
+                  );
+                })}
+              </div>
+            )}
+          </ConsoleCard>
+        )}
+
+        {/* TAB 4: RESULTS */}
+        {activeTab === 'results' && (
+          <ConsoleCard
+            title="Diagnostic Test Report Cards"
+            subtitle="Exam marks, rank standings, and instructor evaluations"
+            icon={<Award className="w-4 h-4 text-amber-500" />}
+          >
+            {studentResults.length === 0 ? (
+              <EmptyStateIllustration
+                kind="no-exams"
+                title="No exam results published yet"
+                description="Once your unit tests or mock exams are graded, your marks, batch rank, percentile, and teacher feedback will appear here."
+              />
+            ) : (
+              <div className="space-y-3">
+                {studentResults.map(res => {
+                  const exam = exams.find(e => e.id === res.examId);
+                  return (
+                    <div
+                      key={res.id}
+                      className="p-4 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)] space-y-2.5 text-[13px]"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <SubjectThumbnail subject={exam?.subject || 'Exam'} size="md" />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-[15px] text-[var(--fb-text-primary)] truncate">
+                              {exam?.title || 'Assessment'}
+                            </div>
+                            <div className="text-xs text-[var(--fb-text-secondary)]">
+                              {exam?.subject} · Exam Date: {exam?.examDate}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right flex-shrink-0">
+                          <div className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400 tabular-nums">
+                            {res.marksObtained} / {exam?.maxMarks}
+                          </div>
+                          <div className="text-xs font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                            {res.percentage}% Score
+                          </div>
+                        </div>
+                      </div>
+                      <div className="bg-[var(--fb-bg-surface)] p-3 rounded-xl border border-[var(--fb-border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                          Batch Rank:{' '}
+                          <strong className="text-[var(--fb-text-primary)]">
+                            {res.rank != null ? `#${res.rank}` : '—'}
+                          </strong>
+                        </div>
+                        <div>
+                          Percentile:{' '}
+                          <strong className="text-[var(--fb-primary)]">
+                            {res.percentile != null ? `${res.percentile}th` : '—'}
+                          </strong>
+                        </div>
+                        <span className="text-[var(--fb-text-secondary)] truncate">
+                          Faculty: {res.teacherRemarks ? `"${res.teacherRemarks}"` : 'No feedback'}
+                        </span>
+                      </div>
+                      {formatAllIndiaRank(res) && (
+                        <div className="rounded-xl bg-amber-500/10 border border-amber-500/25 px-3 py-2 text-xs font-bold text-amber-800 dark:text-amber-300">
+                          All-India Rank {formatAllIndiaRank(res)}
+                          {res.externalPercentile != null
+                            ? ` · ${res.externalPercentile}th percentile nationally`
+                            : ''}
+                        </div>
                       )}
                     </div>
+                  );
+                })}
+              </div>
+            )}
+          </ConsoleCard>
+        )}
+
+        {/* TAB 5: STUDY MATERIALS */}
+        {activeTab === 'materials' && (
+          <ConsoleCard
+            title="Study Vault & Revision Notes"
+            subtitle="NCERT solutions, formula sheets, and chapter summaries"
+            icon={<FileText className="w-4 h-4 text-teal-600 dark:text-teal-400" />}
+          >
+            {studentMaterials.length === 0 ? (
+              <EmptyStateIllustration
+                kind="no-materials"
+                title="No study materials uploaded yet"
+                description="Revision notes, PDF worksheets, and formula sheets shared by your faculty will appear here."
+              />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {studentMaterials.map(mat => (
+                  <div
+                    key={mat.id}
+                    className="p-4 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)] space-y-2.5 text-[13px] flex flex-col justify-between"
+                  >
+                    <div className="flex items-start gap-3">
+                      <SubjectThumbnail subject={mat.subject || mat.title} size="md" />
+                      <div className="min-w-0">
+                        <StatusChip label={mat.type} variant="info" size="xs" />
+                        <div className="font-semibold text-[var(--fb-text-primary)] text-[15px] mt-1">
+                          {mat.title}
+                        </div>
+                        <p className="text-xs text-[var(--fb-text-secondary)] mt-0.5">
+                          {mat.chapterTopic} · {mat.fileSize}
+                        </p>
+                      </div>
+                    </div>
+
+                    <ConsoleButton
+                      variant="secondary"
+                      size="sm"
+                      icon={<Download className="w-3.5 h-3.5" />}
+                      onClick={() => {
+                        if (mat.fileUrl && mat.fileUrl !== '#') {
+                          window.open(mat.fileUrl, '_blank', 'noopener,noreferrer');
+                        } else {
+                          showToast(`Prepared "${mat.title}" for viewing.`, 'info');
+                        }
+                      }}
+                      className="w-full mt-1"
+                    >
+                      Download Material
+                    </ConsoleButton>
                   </div>
                 ))}
-            </div>
-          </ConsoleCard>
-        </div>
-      )}
-
-      {/* TAB 2: ASSIGNMENTS */}
-      {activeTab === 'assignments' && (
-        <ConsoleCard
-          title="Homework & NCERT Practice Assignments"
-          subtitle="Coursework, deadlines, and completion status"
-        >
-          <div className="space-y-3">
-            {studentAssignments.map(asg => {
-              const isDone = submittedTasks[asg.id];
-              return (
-                <div
-                  key={asg.id}
-                  className="p-4 rounded-2xl border border-black/[0.08] dark:border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.9),rgba(245,247,250,0.7))] dark:bg-[linear-gradient(180deg,rgba(28,28,30,0.95),rgba(20,20,20,0.9))] flex items-center justify-between gap-3 text-xs shadow-[0_4px_12px_rgba(0,0,0,0.02)]"
-                >
-                  <div className="space-y-1">
-                    <div className="font-semibold text-sm text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text">{asg.title}</div>
-                    <p className="text-[#86868B] font-apple-text">{asg.description}</p>
-                    <div className="text-[11px] text-[#86868B] font-apple-text">
-                      Due: {asg.dueDate} · Subject: {asg.subject}
-                    </div>
-                  </div>
-
-                  <ConsoleButton
-                    variant={isDone ? 'secondary' : 'primary'}
-                    size="xs"
-                    icon={isDone ? <Check className="w-3.5 h-3.5 text-[#34C759] dark:text-[#30D158]" /> : null}
-                    onClick={() => handleToggleSubmit(asg.id)}
-                  >
-                    {isDone ? 'Completed' : 'Mark as Done'}
-                  </ConsoleButton>
-                </div>
-              );
-            })}
-          </div>
-        </ConsoleCard>
-      )}
-
-      {/* TAB 3: RESULTS */}
-      {activeTab === 'results' && (
-        <ConsoleCard
-          title="Diagnostic Test Report Cards"
-          subtitle="Exam marks, rank standings, and instructor evaluations"
-        >
-          <div className="space-y-3">
-            {studentResults.map(res => {
-              const exam = exams.find(e => e.id === res.examId);
-              return (
-                <div
-                  key={res.id}
-                  className="p-4 rounded-2xl border border-black/[0.08] dark:border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.9),rgba(245,247,250,0.7))] dark:bg-[linear-gradient(180deg,rgba(28,28,30,0.95),rgba(20,20,20,0.9))] space-y-2 text-xs shadow-[0_4px_12px_rgba(0,0,0,0.02)]"
-                >
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-semibold text-sm text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text">{exam?.title}</div>
-                      <div className="text-[11px] text-[#86868B] font-apple-text">{exam?.subject} · Exam Date: {exam?.examDate}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xl font-bold font-mono text-[#FFA000] dark:text-[#FFCA28] tabular-nums">
-                        {res.marksObtained} / {exam?.maxMarks}
-                      </div>
-                      <div className="text-[10px] font-bold text-[#34C759] dark:text-[#30D158] tabular-nums">{res.percentage}% Score</div>
-                    </div>
-                  </div>
-                  <div className="bg-white dark:bg-[#1C1C1E] p-3 rounded-xl border border-black/[0.06] dark:border-white/[0.08] flex items-center justify-between text-[11px]">
-                    <div>Batch Rank: <strong className="text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text">{res.rank != null ? `#${res.rank}` : '—'}</strong></div>
-                    <div>Percentile: <strong className="text-[#0071E3] dark:text-[#2997FF] font-apple-text">{res.percentile != null ? `${res.percentile}th` : '—'}</strong></div>
-                    <span className="text-[#86868B] truncate font-apple-text">
-                      Faculty: {res.teacherRemarks ? `"${res.teacherRemarks}"` : 'No feedback'}
-                    </span>
-                  </div>
-                  {formatAllIndiaRank(res) && (
-                    <div className="rounded-xl bg-[#FFF8E1] dark:bg-[#3A2E00] border border-[#FFE082] dark:border-[#5C4B00] px-3 py-2 text-[11px] font-bold text-[#B26A00] dark:text-[#FFD54F] font-apple-text">
-                      🇮🇳 All-India Rank {formatAllIndiaRank(res)}
-                      {res.externalPercentile != null ? ` · ${res.externalPercentile}th percentile nationally` : ''}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </ConsoleCard>
-      )}
-
-      {/* TAB 4: STUDY MATERIALS */}
-      {activeTab === 'materials' && (
-        <ConsoleCard
-          title="Study Vault & Revision Notes"
-          subtitle="Reference guides and chapter summaries"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {studentMaterials.map(mat => (
-              <div
-                key={mat.id}
-                className="p-4 rounded-2xl border border-black/[0.08] dark:border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.9),rgba(245,247,250,0.7))] dark:bg-[linear-gradient(180deg,rgba(28,28,30,0.95),rgba(20,20,20,0.9))] space-y-2 text-xs flex flex-col justify-between shadow-[0_4px_12px_rgba(0,0,0,0.02)]"
-              >
-                <div>
-                  <StatusChip label={mat.type} variant="info" size="xs" />
-                  <div className="font-semibold text-[#1D1D1F] dark:text-[#F5F5F7] text-sm mt-1 font-apple-text">{mat.title}</div>
-                  <p className="text-[11px] text-[#86868B] mt-0.5 font-apple-text">{mat.chapterTopic} · {mat.fileSize}</p>
-                </div>
-
-                <ConsoleButton
-                  variant="secondary"
-                  size="xs"
-                  icon={<Download className="w-3.5 h-3.5" />}
-                  onClick={() => alert(`Downloading ${mat.title}`)}
-                  className="w-full mt-2"
-                >
-                  Download Material
-                </ConsoleButton>
               </div>
-            ))}
-          </div>
-        </ConsoleCard>
-      )}
+            )}
+          </ConsoleCard>
+        )}
 
-      {/* TAB 6: APPLY LEAVE */}
-      {activeTab === 'syllabus' && (
-        <SyllabusProgress batchIds={enrolledBatches.map(b => b.id)} title="My Syllabus Progress" />
-      )}
+        {/* TAB 6: SYLLABUS */}
+        {activeTab === 'syllabus' && (
+          <SyllabusProgress batchIds={enrolledBatches.map(b => b.id)} title="My Syllabus Progress" />
+        )}
 
-      {activeTab === 'leave' && (
-        <LeavePortalPanel requesterType="student" studentId={student.id} />
-      )}
+        {/* TAB 7: APPLY LEAVE */}
+        {activeTab === 'leave' && (
+          <LeavePortalPanel requesterType="student" studentId={student.id} />
+        )}
 
-      {/* TAB 5: VIDYACHAT DOUBTS & PEERS */}
-      {activeTab === 'discussions' && (
-        <InstituteMessenger className="mt-2" />
-      )}
+        {/* TAB 8: VIDYACHAT */}
+        {activeTab === 'discussions' && <InstituteMessenger className="mt-2" />}
       </motion.div>
 
-      {/* Edit Student Profile Modal */}
       {/* Edit Student Profile Modal */}
       {showEditProfileModal && (
         <EditProfileModal
@@ -504,7 +896,7 @@ export const StudentPortal: React.FC = () => {
         />
       )}
 
-      {/* F9 — self-service ID card (view + print; no register write for learners) */}
+      {/* Self-service Student ID card */}
       {showIdCard && <StudentIdCardModal student={student} onClose={() => setShowIdCard(false)} />}
     </div>
   );
