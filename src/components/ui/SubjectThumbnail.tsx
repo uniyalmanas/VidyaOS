@@ -184,9 +184,9 @@ export const SubjectThumbnail: React.FC<SubjectThumbnailProps> = ({
   }[size];
 
   return (
-    <div className={`inline-flex items-center gap-2 ${className}`}>
+    <div className={`inline-flex items-center gap-2 group ${className}`}>
       <span
-        className={`flex items-center justify-center flex-shrink-0 border ${sizeClasses} ${meta.bgLight} ${meta.textLight} ${meta.bgDark} ${meta.textDark} ${meta.borderLight} ${meta.borderDark} shadow-2xs`}
+        className={`flex items-center justify-center flex-shrink-0 border ${sizeClasses} ${meta.bgLight} ${meta.textLight} ${meta.bgDark} ${meta.textDark} ${meta.borderLight} ${meta.borderDark} shadow-2xs transition-transform duration-200 group-hover:scale-105 group-hover:-rotate-2`}
         title={meta.label}
       >
         {meta.icon}

@@ -26,8 +26,11 @@ import {
   PageHeader,
   ConsoleCard,
   ConsoleButton,
-  StatusChip
+  StatusChip,
+  SubjectThumbnail,
+  EmptyStateIllustration
 } from '../ui';
+import { PortalHeroBanner } from '../common/PortalHeroBanner';
 import { EditProfileModal } from '../profile/EditProfileModal';
 import { StudentIdCardModal } from '../documents/StudentIdCardModal';
 import { InstituteMessenger } from '../chat/InstituteMessenger';
@@ -156,8 +159,8 @@ export const StudentPortal: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6 lg:p-8">
-      <div className="relative overflow-hidden rounded-[30px] border border-black/[0.06] dark:border-white/[0.08] bg-[radial-gradient(circle_at_top_left,_rgba(120,120,128,0.07),_transparent_24%),linear-gradient(180deg,rgba(255,255,255,0.78),rgba(242,242,244,0.96))] dark:bg-[radial-gradient(circle_at_top_left,_rgba(174,174,178,0.06),_transparent_24%),linear-gradient(180deg,rgba(28,28,30,0.98),rgba(17,17,19,0.96))] p-3 sm:p-4">
+    <div className="mx-auto max-w-[1440px] space-y-3.5 p-3 sm:p-4 lg:p-5">
+      <div className="relative overflow-hidden rounded-[24px] border border-black/[0.06] dark:border-white/[0.08] bg-[radial-gradient(circle_at_top_left,_rgba(120,120,128,0.07),_transparent_24%),linear-gradient(180deg,rgba(255,255,255,0.78),rgba(242,242,244,0.96))] dark:bg-[radial-gradient(circle_at_top_left,_rgba(174,174,178,0.06),_transparent_24%),linear-gradient(180deg,rgba(28,28,30,0.98),rgba(17,17,19,0.96))] p-3 sm:p-4">
       {/* Student Page Header */}
       <PageHeader
         breadcrumbs={
@@ -220,6 +223,37 @@ export const StudentPortal: React.FC = () => {
         }
       />
       </div>
+
+      {/* Student Hero Banner */}
+      {activeTab === 'schedule' && (
+        <PortalHeroBanner
+          roleLabel="Student Portal"
+          title={`Keep going, ${student.name}!`}
+          subtitle={`${student.classGrade} (${student.board}) · ${enrolledBatches.length} active batch${enrolledBatches.length === 1 ? '' : 'es'} · ${attendanceRate}% attendance`}
+          assetKey="student-focus"
+          caption="Daily Study & Test Prep"
+          actions={
+            <>
+              <ConsoleButton
+                variant="primary"
+                size="sm"
+                icon={<FileText className="w-4 h-4" />}
+                onClick={() => handleSelectTab('assignments')}
+              >
+                View Homework
+              </ConsoleButton>
+              <ConsoleButton
+                variant="secondary"
+                size="sm"
+                icon={<Award className="w-4 h-4 text-amber-500" />}
+                onClick={() => handleSelectTab('results')}
+              >
+                My Results
+              </ConsoleButton>
+            </>
+          }
+        />
+      )}
 
       {/* Tabs */}
       <div className="flex items-center gap-1 border-b border-black/[0.08] dark:border-white/[0.08] pb-1 overflow-x-auto custom-scrollbar -mx-2 px-2 sm:mx-0 sm:px-0">

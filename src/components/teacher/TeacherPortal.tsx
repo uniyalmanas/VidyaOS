@@ -33,8 +33,11 @@ import {
   ConsoleButton,
   StatusChip,
   Reveal,
-  CountUp
+  CountUp,
+  EmptyStateIllustration,
+  SubjectThumbnail
 } from '../ui';
+import { PortalHeroBanner } from '../common/PortalHeroBanner';
 import { EditProfileModal } from '../profile/EditProfileModal';
 import { InstituteMessenger } from '../chat/InstituteMessenger';
 import { LeavePortalPanel } from '../leaves/LeavePortalPanel';
@@ -338,7 +341,7 @@ export const TeacherPortal: React.FC = () => {
   );
 
   const content = (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Page Header */}
       <PageHeader
         breadcrumbs={
@@ -413,6 +416,36 @@ export const TeacherPortal: React.FC = () => {
           <CheckCircle className="w-4 h-4 text-[#188038]" />
           <span>{savedSuccessMsg}</span>
         </motion.div>
+      )}
+
+      {activeTab === 'overview' && (
+        <PortalHeroBanner
+          roleLabel="Faculty Workspace"
+          title={`Welcome, ${currentUser.name}`}
+          subtitle={`${currentUser.subjects?.join(', ') || 'Senior Faculty'} · ${myBatches.length} assigned batch${myBatches.length === 1 ? '' : 'es'} at ${currentOrg.name}`}
+          assetKey="teacher-lecture"
+          caption="Classroom Instruction · 2026–27"
+          actions={
+            <>
+              <ConsoleButton
+                variant="primary"
+                size="sm"
+                icon={<CalendarCheck className="w-4 h-4" />}
+                onClick={() => setActiveTab('attendance')}
+              >
+                Mark Attendance
+              </ConsoleButton>
+              <ConsoleButton
+                variant="secondary"
+                size="sm"
+                icon={<Plus className="w-4 h-4" />}
+                onClick={() => setShowHomeworkModal(true)}
+              >
+                Post Homework
+              </ConsoleButton>
+            </>
+          }
+        />
       )}
 
       {/* Sub Tabs */}

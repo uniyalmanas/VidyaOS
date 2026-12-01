@@ -11,6 +11,7 @@ import {
   GraduationCap
 } from 'lucide-react';
 import { ConsoleButton } from '../ui';
+import { getVisualAsset } from '../../lib/visualAssets';
 import type { Organization, FeeInvoice } from '../../types';
 
 interface OverviewWelcomeBannerProps {
@@ -35,12 +36,12 @@ function getTimeOfDayGreeting(): string {
 
 const BANNER_IMAGES = [
   {
-    src: 'https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=900&q=85',
+    src: getVisualAsset('classroom-mentoring'),
     alt: 'Indian coaching teacher mentoring students in classroom',
     caption: 'Interactive Classroom Mentoring'
   },
   {
-    src: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=900&q=85',
+    src: getVisualAsset('collaborative-study'),
     alt: 'Students collaborating together in coaching session',
     caption: 'Peer Learning & Doubt Solving'
   }

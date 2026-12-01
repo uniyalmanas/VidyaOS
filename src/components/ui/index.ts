@@ -27,3 +27,4 @@ export * from './Reveal';
 export * from './CountUp';
 export * from './EmptyStateIllustration';
 export * from './SubjectThumbnail';
+export * from './CelebrationBurst';

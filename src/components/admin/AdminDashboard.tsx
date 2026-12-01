@@ -107,7 +107,8 @@ import {
   StudentAvatar,
   Column,
   EmptyStateIllustration,
-  SubjectThumbnail
+  SubjectThumbnail,
+  CelebrationBurst
 } from '../ui';
 import { OverviewWelcomeBanner } from './OverviewWelcomeBanner';
 import { InstituteMessenger } from '../chat/InstituteMessenger';
@@ -285,6 +286,7 @@ export const AdminDashboard: React.FC = () => {
   const [teacherSalary, setTeacherSalary] = useState<number>(35000);
   const [teacherAvatar, setTeacherAvatar] = useState<string>('');
   const [showCollectFeeModal, setShowCollectFeeModal] = useState<boolean>(false);
+  const [feeCelebrationTick, setFeeCelebrationTick] = useState<number>(0);
   const [showNewExamModal, setShowNewExamModal] = useState<boolean>(false);
   // F10 — new exam form fields (kind + all-India flag).
   const [examTitle, setExamTitle] = useState<string>('');
@@ -1463,6 +1465,7 @@ export const AdminDashboard: React.FC = () => {
         payments: [...(inv.payments || []), payment]
       });
       setShowCollectFeeModal(false);
+      setFeeCelebrationTick(t => t + 1);
       showToast('Payment recorded and receipt generated.', 'success');
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not record this payment.', 'error');
@@ -1660,6 +1663,7 @@ export const AdminDashboard: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-[1680px] space-y-3.5 p-3 sm:p-4 lg:p-5">
+      <CelebrationBurst trigger={feeCelebrationTick} label="Fee Receipt Recorded!" />
       {/* Page header */}
       <PageHeader
         breadcrumbs={

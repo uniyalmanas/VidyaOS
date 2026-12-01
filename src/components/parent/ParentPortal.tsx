@@ -36,8 +36,11 @@ import {
   ConsoleButton,
   StatusChip,
   Reveal,
-  CountUp
+  CountUp,
+  StudentAvatar,
+  EmptyStateIllustration
 } from '../ui';
+import { PortalHeroBanner } from '../common/PortalHeroBanner';
 import { EditProfileModal } from '../profile/EditProfileModal';
 import { InstituteMessenger } from '../chat/InstituteMessenger';
 import { LeavePortalPanel } from '../leaves/LeavePortalPanel';
@@ -198,7 +201,7 @@ export const ParentPortal: React.FC = () => {
   };
 
   const content = (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {/* Page Header */}
       <PageHeader
         breadcrumbs={
@@ -268,11 +271,7 @@ export const ParentPortal: React.FC = () => {
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <img
-                      src={child.avatar}
-                      alt={child.name}
-                      className="w-5 h-5 rounded-full object-cover border border-black/[0.08] dark:border-white/[0.08]"
-                    />
+                    <StudentAvatar name={child.name} src={child.avatar} size="sm" />
                     <span className="truncate max-w-[90px]">{child.name.split(' ')[0]}</span>
                   </button>
                 );
@@ -281,6 +280,38 @@ export const ParentPortal: React.FC = () => {
           </div>
         }
       />
+
+      {activeParentTab === 'overview' && (
+        <PortalHeroBanner
+          roleLabel="Parent Connect"
+          title={`${selectedChild.name}'s Progress`}
+          subtitle={`${selectedChild.classGrade} (${selectedChild.board}) · ${attendanceRate}% attendance · ${pendingInvoices.length > 0 ? `₹${(totalPendingFee ?? 0).toLocaleString('en-IN')} fee due` : 'All fees cleared'}`}
+          assetKey="parent-connect"
+          caption="Parent–Institute Partnership"
+          actions={
+            <>
+              {pendingInvoices.length > 0 && (
+                <ConsoleButton
+                  variant="primary"
+                  size="sm"
+                  icon={<CreditCard className="w-4 h-4" />}
+                  onClick={() => handleSelectTab('fees')}
+                >
+                  Pay Fee Dues
+                </ConsoleButton>
+              )}
+              <ConsoleButton
+                variant="secondary"
+                size="sm"
+                icon={<Award className="w-4 h-4 text-amber-500" />}
+                onClick={() => handleSelectTab('results')}
+              >
+                View Report Cards
+              </ConsoleButton>
+            </>
+          }
+        />
+      )}
 
       {/* Navigation Sub-Tabs (Scrollable with sticky touch UX) */}
       <div className="flex items-center space-x-1 border-b border-black/[0.08] dark:border-white/[0.08] overflow-x-auto custom-scrollbar pb-1 -mx-2 px-2 sm:mx-0 sm:px-0">

@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { useRouter } from '../../context/RouterContext';
 import { VidyaLogo, VidyaAvatar, Reveal } from '../ui';
 import { AuthCard } from './AuthCard';
+import { getVisualAsset } from '../../lib/visualAssets';
 import { fadeUp, fadeUpLg, tDefault, tFast, tSoftSpring } from '../../lib/motion';
 import {
   ShieldCheck,
@@ -134,6 +135,28 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenRegister }) => {
               </div>
             </Reveal>
           </div>
+
+          {/* Classroom Photography Showcase */}
+          <Reveal variant="up" delay={0.35} className="relative z-10 my-4">
+            <div className="relative h-44 rounded-2xl overflow-hidden border border-[#DADCE0] dark:border-[#3C4043] shadow-sm group">
+              <img
+                src={getVisualAsset('classroom-mentoring')}
+                alt="Indian coaching institute classroom mentoring"
+                className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
+              <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-bold text-white">Built for Indian Coaching Centers</div>
+                  <div className="text-[11px] text-slate-200">Trusted by Directors, Teachers & Parents</div>
+                </div>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
+                  2026–27
+                </span>
+              </div>
+            </div>
+          </Reveal>
 
           {/* Bottom Director Quote */}
           <Reveal variant="up" delay={0.36} className="p-4 rounded-2xl bg-white/80 dark:bg-[#1E1F20]/80 border border-[#DADCE0] dark:border-[#3C4043] relative z-10">

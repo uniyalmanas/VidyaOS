@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { ConsoleButton } from './ConsoleButton';
 
 export type EmptyStateKind =
@@ -11,6 +12,9 @@ export type EmptyStateKind =
   | 'no-timetable'
   | 'no-inquiries'
   | 'no-materials'
+  | 'no-assignments'
+  | 'no-attendance'
+  | 'all-caught-up'
   | 'generic';
 
 export interface EmptyStateProps {
@@ -165,6 +169,38 @@ const EmptyIllustrations: Record<EmptyStateKind, React.FC<{ size?: number }>> = 
     </svg>
   ),
 
+  'no-assignments': () => (
+    <svg className="w-36 h-28 mx-auto" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <ellipse cx="80" cy="108" rx="60" ry="7" fill="currentColor" className="text-black/[0.04] dark:text-white/[0.04]" />
+      <rect x="46" y="24" width="68" height="74" rx="8" fill="currentColor" stroke="currentColor" strokeWidth="2.5" className="text-violet-600 dark:text-violet-400" />
+      <line x1="60" y1="44" x2="100" y2="44" stroke="white" strokeWidth="2.5" strokeLinecap="round" opacity="0.85" />
+      <line x1="60" y1="58" x2="94" y2="58" stroke="white" strokeWidth="2.5" strokeLinecap="round" opacity="0.7" />
+      <line x1="60" y1="72" x2="84" y2="72" stroke="white" strokeWidth="2.5" strokeLinecap="round" opacity="0.55" />
+      <circle cx="114" cy="84" r="14" fill="currentColor" className="text-amber-400" stroke="white" strokeWidth="2" />
+      <path d="M108 84L112 88L121 79" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+
+  'no-attendance': () => (
+    <svg className="w-36 h-28 mx-auto" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <ellipse cx="80" cy="108" rx="60" ry="7" fill="currentColor" className="text-black/[0.04] dark:text-white/[0.04]" />
+      <rect x="42" y="26" width="76" height="68" rx="8" fill="currentColor" stroke="currentColor" strokeWidth="2.5" className="text-emerald-600 dark:text-emerald-400" />
+      <circle cx="80" cy="62" r="18" fill="white" fillOpacity="0.2" />
+      <path d="M71 62L77 68L90 55" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
+
+  'all-caught-up': () => (
+    <svg className="w-36 h-28 mx-auto" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <ellipse cx="80" cy="108" rx="60" ry="7" fill="currentColor" className="text-black/[0.04] dark:text-white/[0.04]" />
+      <circle cx="80" cy="58" r="30" fill="currentColor" className="text-emerald-500/20 dark:text-emerald-400/20" stroke="currentColor" strokeWidth="2.5" />
+      <path d="M66 58L75 68L96 47" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-600 dark:text-emerald-400" />
+      <circle cx="44" cy="36" r="3" fill="currentColor" className="text-amber-400" />
+      <circle cx="118" cy="40" r="3" fill="currentColor" className="text-indigo-400" />
+      <circle cx="112" cy="86" r="2.5" fill="currentColor" className="text-emerald-400" />
+    </svg>
+  ),
+
   'generic': () => (
     <svg className="w-36 h-28 mx-auto" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <ellipse cx="80" cy="108" rx="60" ry="7" fill="currentColor" className="text-black/[0.04] dark:text-white/[0.04]" />
@@ -199,17 +235,24 @@ export const EmptyStateIllustration: React.FC<EmptyStateProps> = ({
   }
 
   return (
-    <div className={`py-10 px-4 text-center max-w-md mx-auto space-y-3.5 ${className}`}>
-      <SvgIllustration size={size} />
+    <div className={`py-8 px-4 text-center max-w-md mx-auto space-y-3 ${className}`}>
+      <motion.div
+        animate={{ y: [0, -4, 0] }}
+        transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+        whileHover={{ scale: 1.04, rotate: 1 }}
+        className="inline-block"
+      >
+        <SvgIllustration size={size} />
+      </motion.div>
       {(title || description) && (
         <div className="space-y-1">
           {title && (
-            <h3 className="text-sm font-bold text-[var(--fb-text-primary)] font-display tracking-tight">
+            <h3 className="text-[15px] font-bold text-[var(--fb-text-primary)] font-display tracking-tight">
               {title}
             </h3>
           )}
           {description && (
-            <p className="text-xs text-[var(--fb-text-secondary)] leading-relaxed max-w-sm mx-auto">
+            <p className="text-[13px] text-[var(--fb-text-secondary)] leading-relaxed max-w-sm mx-auto">
               {description}
             </p>
           )}

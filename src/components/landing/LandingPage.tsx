@@ -20,6 +20,7 @@ import {
   HowItWorksInfographic
 } from '../ui';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
+import { getVisualAsset } from '../../lib/visualAssets';
 import { PwaInstallModal } from '../common/PwaInstallModal';
 import {
   fadeUp, fadeUpLg, staggerContainer, dropdownIn, tFast, tSpring, easings
@@ -747,17 +748,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
             {
-              src: 'https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=700&q=80',
+              src: getVisualAsset('classroom-mentoring'),
               title: 'Classroom Mentoring',
               subtitle: 'Batch attendance & live engagement'
             },
             {
-              src: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=700&q=80',
+              src: getVisualAsset('collaborative-study'),
               title: 'Collaborative Study',
               subtitle: 'Doubt sessions & test analytics'
             },
             {
-              src: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=700&q=80',
+              src: getVisualAsset('exam-readiness'),
               title: 'Exam Readiness',
               subtitle: 'Board & competitive test tracking'
             }
