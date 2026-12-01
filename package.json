@@ -9,8 +9,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "tsx test-auth.ts",
+    "test": "tsx test-auth.ts && tsx test-analytics.ts && tsx test-onboarding.ts",
     "test:analytics": "tsx test-analytics.ts",
+    "test:onboarding": "tsx test-onboarding.ts",
+    "test:rules": "firebase emulators:exec --only auth,firestore --project vidyut-2bcb6 \"tsx test-rules.ts\"",
+    "test:all": "npm run lint && npm test",
     "simulate": "firebase emulators:exec --only auth,firestore --project vidyut-2bcb6 \"tsx test-institute-simulation.ts\"",
     "icons": "node scripts/generate-icons.mjs",
     "deploy": "firebase deploy --only hosting,firestore:rules"

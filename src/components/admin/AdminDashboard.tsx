@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -125,8 +125,10 @@ import { PeopleDirectoryModule } from './PeopleDirectoryModule';
 import { AdminParentsModule } from './AdminParentsModule';
 import { AdminSubscriptionModule } from './AdminSubscriptionModule';
 import { getIndiaDateString } from '../../lib/date';
-import { AnalyticsDashboard } from '../analytics/AnalyticsDashboard';
 import { AttendanceInsights, ExamInsights, FeeInsights, OverviewInsights } from '../analytics/Insights';
+const AnalyticsDashboard = lazy(() =>
+  import('../analytics/AnalyticsDashboard').then(m => ({ default: m.AnalyticsDashboard }))
+);
 import { motion, AnimatePresence } from 'motion/react';
 
 const MODULE_META: Record<string, { label: string; breadcrumb: string; subtitle: string }> = {
@@ -4326,10 +4328,18 @@ export const AdminDashboard: React.FC = () => {
 
       {/* 15. ANALYTICS & REPORTS — verified, tenant-scoped visualizations */}
       {!isStaff && (currentModule === 'analytics' || currentModule === 'reports') && (
-        <AnalyticsDashboard
-          mode={currentModule === 'reports' ? 'reports' : 'analytics'}
-          onNavigate={setCurrentModule}
-        />
+        <Suspense
+          fallback={
+            <div className="py-12 text-center text-xs text-[var(--fb-text-secondary)]">
+              Loading analytics charts…
+            </div>
+          }
+        >
+          <AnalyticsDashboard
+            mode={currentModule === 'reports' ? 'reports' : 'analytics'}
+            onNavigate={setCurrentModule}
+          />
+        </Suspense>
       )}
 
       {/* 16. SETTINGS & UPI BANKING CONFIGURATION */}
