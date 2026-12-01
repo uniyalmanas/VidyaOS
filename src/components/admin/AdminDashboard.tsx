@@ -1674,7 +1674,7 @@ export const AdminDashboard: React.FC = () => {
   );
 
   return (
-    <div className="mx-auto max-w-[1680px] space-y-3.5 p-3 sm:p-4 lg:p-5">
+    <div className="w-full space-y-4 p-4 md:p-5">
       <CelebrationBurst trigger={feeCelebrationTick} label="Fee Receipt Recorded!" />
       {/* Page header */}
       <PageHeader
@@ -1784,7 +1784,7 @@ export const AdminDashboard: React.FC = () => {
       >
       {/* 2. OVERVIEW MODULE */}
       {currentModule === 'overview' && (
-        <div className="space-y-3.5">
+        <div className="space-y-4">
           {/* Institute Mission Control Photographic Briefing Banner */}
           <OverviewWelcomeBanner
             currentOrg={currentOrg}
@@ -1814,8 +1814,8 @@ export const AdminDashboard: React.FC = () => {
           />
 
           {/* Focus strip: the two decisions an owner needs to make today */}
-          <section className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-            <div className="rounded-xl border border-emerald-200/75 border-l-4 border-l-emerald-500 bg-emerald-50/55 dark:border-emerald-800/40 dark:border-l-emerald-400 dark:bg-emerald-950/20 shadow-sm flex flex-col gap-3 p-4.5 sm:flex-row sm:items-center sm:justify-between">
+          <section className="grid grid-cols-1 gap-4 md:grid-cols-2 w-full items-stretch">
+            <div className="min-w-0 rounded-xl border border-emerald-200/75 border-l-4 border-l-emerald-500 bg-emerald-50/55 dark:border-emerald-800/40 dark:border-l-emerald-400 dark:bg-emerald-950/20 shadow-sm flex flex-col gap-3 p-4.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                   <Clock className="h-5 w-5" />
@@ -1871,7 +1871,7 @@ export const AdminDashboard: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-xl border border-rose-200/75 border-l-4 border-l-rose-500 bg-rose-50/55 dark:border-rose-800/40 dark:border-l-rose-400 dark:bg-rose-950/20 shadow-sm flex flex-col gap-3 p-4.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 rounded-xl border border-rose-200/75 border-l-4 border-l-rose-500 bg-rose-50/55 dark:border-rose-800/40 dark:border-l-rose-400 dark:bg-rose-950/20 shadow-sm flex flex-col gap-3 p-4.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400">
                   <CreditCard className="h-5 w-5" />
@@ -1948,7 +1948,7 @@ export const AdminDashboard: React.FC = () => {
           </section>
 
           {/* Compact KPI row — the four numbers an owner checks first */}
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <MetricCard
               label="Enrolled students"
               value={(totalStudents ?? 0).toLocaleString('en-IN')}
@@ -1985,281 +1985,276 @@ export const AdminDashboard: React.FC = () => {
 
           <OverviewInsights onNavigate={setCurrentModule} />
 
-          {/* Two-Column Information Dense Layout */}
-          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
-            {/* Left 7 Cols: Today's Schedule & Attendance Consistency */}
-            <div className="space-y-3.5 lg:col-span-7">
-              {/* Today's Schedule */}
-              <ConsoleCard
-                title="Today's Schedule"
-                subtitle="Classes scheduled for this evening"
-                icon={<Clock className="w-4 h-4" />}
-                action={
-                  <button
-                    onClick={() => setCurrentModule('timetable')}
-                    className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline font-medium cursor-pointer"
+          {/* Shared Two-Column Dashboard Grid (Row 1: Today's Schedule + Pending Fees, Row 2: Recent Activity + Recent Announcements) */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 w-full items-stretch">
+            {/* Today's Schedule */}
+            <ConsoleCard
+              title="Today's Schedule"
+              subtitle="Classes scheduled for this evening"
+              icon={<Clock className="w-4 h-4" />}
+              action={
+                <button
+                  onClick={() => setCurrentModule('timetable')}
+                  className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline font-medium cursor-pointer"
+                >
+                  View Timetable →
+                </button>
+              }
+            >
+              {batches.length === 0 ? (
+                <div className="py-8 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6] space-y-2">
+                  <p className="font-semibold text-[#202124] dark:text-[#E8EAED]">No classes scheduled yet</p>
+                  <p>Create batches with time slots to populate your daily schedule.</p>
+                  <ConsoleButton
+                    variant="primary"
+                    size="xs"
+                    icon={<Plus className="w-3.5 h-3.5" />}
+                    onClick={() => setShowAddBatchModal(true)}
                   >
-                    View Timetable →
-                  </button>
-                }
-              >
-                {batches.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6] space-y-2">
-                    <p className="font-semibold text-[#202124] dark:text-[#E8EAED]">No classes scheduled yet</p>
-                    <p>Create batches with time slots to populate your daily schedule.</p>
-                    <ConsoleButton
-                      variant="primary"
-                      size="xs"
-                      icon={<Plus className="w-3.5 h-3.5" />}
-                      onClick={() => setShowAddBatchModal(true)}
-                    >
-                      + Create Batch
-                    </ConsoleButton>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-[#DADCE0]/60 dark:divide-[#3C4043]">
-                    {batches.slice(0, 4).map(b => {
-                      const faculty = teachers.find(t => t.id === b.teacherId);
-                      return (
-                        <div key={b.id} className="py-2.5 flex items-center justify-between text-[13px] gap-3">
-                          <div className="flex items-center space-x-3 min-w-0">
-                            <SubjectThumbnail subject={b.subject} batchName={b.name} size="sm" />
-                            <div className="truncate">
-                              <div className="flex items-center gap-2">
-                                <span className="px-1.5 py-0.5 rounded bg-amber-500/10 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/20 font-mono font-semibold text-[11px] whitespace-nowrap">
-                                  {b.timeSlot.split(' - ')[0] || '5:00 PM'}
-                                </span>
-                                <span className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED] truncate">
-                                  {b.name}
-                                </span>
-                              </div>
-                              <div className="text-[13px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5 truncate">
-                                {b.subject} · {b.classGrade} · {b.classroom} · {faculty?.name || 'Faculty'}
-                              </div>
+                    + Create Batch
+                  </ConsoleButton>
+                </div>
+              ) : (
+                <div className="divide-y divide-[#DADCE0]/60 dark:divide-[#3C4043]">
+                  {batches.slice(0, 4).map(b => {
+                    const faculty = teachers.find(t => t.id === b.teacherId);
+                    return (
+                      <div key={b.id} className="py-2.5 flex items-center justify-between text-[13px] gap-3">
+                        <div className="flex items-center space-x-3 min-w-0">
+                          <SubjectThumbnail subject={b.subject} batchName={b.name} size="sm" />
+                          <div className="truncate">
+                            <div className="flex items-center gap-2">
+                              <span className="px-1.5 py-0.5 rounded bg-amber-500/10 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/20 font-mono font-semibold text-[11px] whitespace-nowrap">
+                                {b.timeSlot.split(' - ')[0] || '5:00 PM'}
+                              </span>
+                              <span className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED] truncate">
+                                {b.name}
+                              </span>
+                            </div>
+                            <div className="text-[13px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5 truncate">
+                              {b.subject} · {b.classGrade} · {b.classroom} · {faculty?.name || 'Faculty'}
                             </div>
                           </div>
-
-                          <ConsoleButton
-                            variant="secondary"
-                            size="xs"
-                            onClick={() => {
-                              setAttBatchId(b.id);
-                              setCurrentModule('attendance');
-                            }}
-                          >
-                            Attendance
-                          </ConsoleButton>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </ConsoleCard>
 
-              <ConsoleCard
-                title="Recent activity"
-                subtitle="Latest recorded changes in this workspace"
-                icon={<BarChart3 className="h-4 w-4" />}
-                action={
-                  !isStaff ? (
-                    <button
-                      type="button"
-                      onClick={() => setCurrentModule('audit')}
-                      className="text-xs font-medium text-[var(--fb-primary)] hover:underline"
-                    >
-                      View log
-                    </button>
-                  ) : undefined
-                }
-              >
-                {recentActivity.length === 0 ? (
-                  <p className="py-3 text-xs text-[var(--fb-text-secondary)]">
-                    Admissions, fee receipts and attendance changes will appear here.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[var(--fb-border-subtle)]">
-                    {recentActivity.map(log => (
-                      <div key={log.id} className="flex items-start justify-between gap-3 py-2 text-xs">
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-[var(--fb-text-primary)]" title={log.summary}>
-                            {log.summary}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-[var(--fb-text-secondary)]">
-                            {log.actorName} · {log.targetType}
-                          </p>
-                        </div>
-                        <span className="flex-shrink-0 text-[11px] text-[var(--fb-text-muted)] tabular-nums">
-                          {log.createdAt
-                            ? new Date(log.createdAt).toLocaleString('en-IN', {
-                                day: '2-digit',
-                                month: 'short',
-                                hour: '2-digit',
-                                minute: '2-digit'
-                              })
-                            : '—'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </ConsoleCard>
-            </div>
-
-            {/* Right 5 Cols: Pending Fees Recovery & Announcements */}
-            <div className="space-y-5 lg:col-span-5">
-              {/* Pending Invoices */}
-              <ConsoleCard
-                title="Pending Fees"
-                subtitle="Immediate fee recovery"
-                icon={<DollarSign className="w-4 h-4" />}
-                action={
-                  <button
-                    onClick={() => setCurrentModule('fees')}
-                    className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline font-medium cursor-pointer"
-                  >
-                    View All →
-                  </button>
-                }
-              >
-                {invoices.filter(i => i.status !== 'paid').length === 0 ? (
-                  <div className="py-6 text-center space-y-2">
-                    <CheckCircle className="w-8 h-8 text-[#188038] dark:text-[#81C995] mx-auto opacity-80" />
-                    <p className="text-xs font-medium text-[#202124] dark:text-[#E8EAED]">
-                      {invoices.length === 0 ? 'No fee dues recorded yet' : 'All dues cleared! No pending fee invoices.'}
-                    </p>
-                    <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] max-w-xs mx-auto">
-                      {invoices.length === 0 ? 'Generate student fee invoices from Fee Manager to track receipts.' : 'All issued invoices show a zero balance.'}
-                    </p>
-                    {invoices.length === 0 && (
-                      <div className="pt-1">
                         <ConsoleButton
                           variant="secondary"
                           size="xs"
-                          onClick={() => setCurrentModule('fees')}
+                          onClick={() => {
+                            setAttBatchId(b.id);
+                            setCurrentModule('attendance');
+                          }}
                         >
-                          + Go to Fee Manager
+                          Attendance
                         </ConsoleButton>
                       </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="divide-y divide-[#DADCE0]/60 dark:divide-[#3C4043]">
-                    {invoices
-                      .filter(i => i.status !== 'paid')
-                      .slice(0, 4)
-                      .map(inv => {
-                        const student = students.find(s => s.id === inv.studentId);
-                        const due = inv.netAmount - inv.paidAmount;
+                    );
+                  })}
+                </div>
+              )}
+            </ConsoleCard>
 
-                        return (
-                          <div key={inv.id} className="py-3 flex items-center justify-between text-xs gap-2">
-                            <div className="min-w-0">
-                              <div className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED] truncate">
-                                {student?.name || 'Student'}
-                              </div>
-                              <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
-                                {inv.monthYear} · Due: {inv.dueDate}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center space-x-1.5 flex-shrink-0">
-                              <span className="font-bold text-xs text-[#D93025] dark:text-[#F28B82] mr-1">
-                                ₹{(due ?? 0).toLocaleString('en-IN')}
-                              </span>
-                              <ConsoleButton
-                                variant="secondary"
-                                size="xs"
-                                icon={<QrCode className="w-3 h-3 text-[#188038]" />}
-                                onClick={() => setActiveUpiModalInvoice(inv)}
-                                title="Instant UPI QR"
-                              />
-                              <ConsoleButton
-                                variant="secondary"
-                                size="xs"
-                                onClick={() => {
-                                  const fatherPhone = student?.guardian.fatherPhone || student?.phone || '';
-                                  setActiveWhatsappModal({
-                                    title: `Fee Due Reminder for ${student?.name}`,
-                                    phone: fatherPhone,
-                                    message: `Dear Parent, gentle reminder that monthly coaching fee of ₹${(due ?? 0).toLocaleString('en-IN')} for ${student?.name} is due on ${inv.dueDate} at ${currentOrg.name}. You can pay directly via UPI ID: ${currentOrg.upiId}.`
-                                  });
-                                }}
-                              >
-                                WhatsApp
-                              </ConsoleButton>
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </div>
-                )}
-              </ConsoleCard>
-
-              {/* Announcements */}
-              <ConsoleCard
-                title="Recent Announcements"
-                subtitle="Broadcast notices to faculty and parents"
-                icon={<Megaphone className="w-4 h-4" />}
-                action={
-                  <button
-                    onClick={() => setShowNewNoticeModal(true)}
-                    className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline font-medium cursor-pointer"
-                  >
-                    + Broadcast
-                  </button>
-                }
-              >
-                {announcements.length === 0 ? (
-                  <div className="py-6 text-center space-y-2">
-                    <Megaphone className="w-8 h-8 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
-                    <p className="text-xs font-medium text-[#202124] dark:text-[#E8EAED]">
-                      No announcements broadcast yet
-                    </p>
-                    <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] max-w-xs mx-auto">
-                      Send urgent circulars, exam dates, and holiday updates to students and parents.
-                    </p>
+            {/* Pending Invoices */}
+            <ConsoleCard
+              title="Pending Fees"
+              subtitle="Immediate fee recovery"
+              icon={<DollarSign className="w-4 h-4" />}
+              action={
+                <button
+                  onClick={() => setCurrentModule('fees')}
+                  className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline font-medium cursor-pointer"
+                >
+                  View All →
+                </button>
+              }
+            >
+              {invoices.filter(i => i.status !== 'paid').length === 0 ? (
+                <div className="py-6 text-center space-y-2">
+                  <CheckCircle className="w-8 h-8 text-[#188038] dark:text-[#81C995] mx-auto opacity-80" />
+                  <p className="text-xs font-medium text-[#202124] dark:text-[#E8EAED]">
+                    {invoices.length === 0 ? 'No fee dues recorded yet' : 'All dues cleared! No pending fee invoices.'}
+                  </p>
+                  <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] max-w-xs mx-auto">
+                    {invoices.length === 0 ? 'Generate student fee invoices from Fee Manager to track receipts.' : 'All issued invoices show a zero balance.'}
+                  </p>
+                  {invoices.length === 0 && (
                     <div className="pt-1">
                       <ConsoleButton
                         variant="secondary"
                         size="xs"
-                        onClick={() => setShowNewNoticeModal(true)}
+                        onClick={() => setCurrentModule('fees')}
                       >
-                        + Post First Announcement
+                        + Go to Fee Manager
                       </ConsoleButton>
                     </div>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-[var(--fb-border-subtle)]">
-                    {announcements.slice(0, 3).map(ann => (
-                      <div key={ann.id} className="py-2.5 flex items-start gap-3 text-xs">
-                        {ann.imageUrl ? (
-                          <img
-                            src={ann.imageUrl}
-                            alt={ann.title}
-                            loading="lazy"
-                            className="w-11 h-11 rounded-lg object-cover flex-shrink-0 border border-[#DADCE0] dark:border-[#3C4043]"
-                            onError={e => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
-                          />
-                        ) : (
-                          <div className="w-9 h-9 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
-                            <Megaphone className="w-4 h-4" />
+                  )}
+                </div>
+              ) : (
+                <div className="divide-y divide-[#DADCE0]/60 dark:divide-[#3C4043]">
+                  {invoices
+                    .filter(i => i.status !== 'paid')
+                    .slice(0, 4)
+                    .map(inv => {
+                      const student = students.find(s => s.id === inv.studentId);
+                      const due = inv.netAmount - inv.paidAmount;
+
+                      return (
+                        <div key={inv.id} className="py-3 flex items-center justify-between text-xs gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED] truncate">
+                              {student?.name || 'Student'}
+                            </div>
+                            <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
+                              {inv.monthYear} · Due: {inv.dueDate}
+                            </div>
                           </div>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="truncate font-semibold text-[var(--fb-text-primary)]">{ann.title}</span>
-                            <span className="flex-shrink-0 text-[10px] text-[var(--fb-text-muted)] font-mono">
-                              {ann.createdAt.split('T')[0]}
+
+                          <div className="flex items-center space-x-1.5 flex-shrink-0">
+                            <span className="font-bold text-xs text-[#D93025] dark:text-[#F28B82] mr-1">
+                              ₹{(due ?? 0).toLocaleString('en-IN')}
                             </span>
+                            <ConsoleButton
+                              variant="secondary"
+                              size="xs"
+                              icon={<QrCode className="w-3 h-3 text-[#188038]" />}
+                              onClick={() => setActiveUpiModalInvoice(inv)}
+                              title="Instant UPI QR"
+                            />
+                            <ConsoleButton
+                              variant="secondary"
+                              size="xs"
+                              onClick={() => {
+                                const fatherPhone = student?.guardian.fatherPhone || student?.phone || '';
+                                setActiveWhatsappModal({
+                                  title: `Fee Due Reminder for ${student?.name}`,
+                                  phone: fatherPhone,
+                                  message: `Dear Parent, gentle reminder that monthly coaching fee of ₹${(due ?? 0).toLocaleString('en-IN')} for ${student?.name} is due on ${inv.dueDate} at ${currentOrg.name}. You can pay directly via UPI ID: ${currentOrg.upiId}.`
+                                });
+                              }}
+                            >
+                              WhatsApp
+                            </ConsoleButton>
                           </div>
-                          <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--fb-text-secondary)]">{ann.content}</p>
                         </div>
+                      );
+                    })}
+                </div>
+              )}
+            </ConsoleCard>
+
+            {/* Recent Activity */}
+            <ConsoleCard
+              title="Recent activity"
+              subtitle="Latest recorded changes in this workspace"
+              icon={<BarChart3 className="h-4 w-4" />}
+              action={
+                !isStaff ? (
+                  <button
+                    type="button"
+                    onClick={() => setCurrentModule('audit')}
+                    className="text-xs font-medium text-[var(--fb-primary)] hover:underline"
+                  >
+                    View log
+                  </button>
+                ) : undefined
+              }
+            >
+              {recentActivity.length === 0 ? (
+                <p className="py-3 text-xs text-[var(--fb-text-secondary)]">
+                  Admissions, fee receipts and attendance changes will appear here.
+                </p>
+              ) : (
+                <div className="divide-y divide-[var(--fb-border-subtle)]">
+                  {recentActivity.map(log => (
+                    <div key={log.id} className="flex items-start justify-between gap-3 py-2 text-xs">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-[var(--fb-text-primary)]" title={log.summary}>
+                          {log.summary}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-[var(--fb-text-secondary)]">
+                          {log.actorName} · {log.targetType}
+                        </p>
                       </div>
-                    ))}
+                      <span className="flex-shrink-0 text-[11px] text-[var(--fb-text-muted)] tabular-nums">
+                        {log.createdAt
+                          ? new Date(log.createdAt).toLocaleString('en-IN', {
+                              day: '2-digit',
+                              month: 'short',
+                              hour: '2-digit',
+                              minute: '2-digit'
+                            })
+                          : '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ConsoleCard>
+
+            {/* Announcements */}
+            <ConsoleCard
+              title="Recent Announcements"
+              subtitle="Broadcast notices to faculty and parents"
+              icon={<Megaphone className="w-4 h-4" />}
+              action={
+                <button
+                  onClick={() => setShowNewNoticeModal(true)}
+                  className="text-xs text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] hover:underline font-medium cursor-pointer"
+                >
+                  + Broadcast
+                </button>
+              }
+            >
+              {announcements.length === 0 ? (
+                <div className="py-6 text-center space-y-2">
+                  <Megaphone className="w-8 h-8 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
+                  <p className="text-xs font-medium text-[#202124] dark:text-[#E8EAED]">
+                    No announcements broadcast yet
+                  </p>
+                  <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] max-w-xs mx-auto">
+                    Send urgent circulars, exam dates, and holiday updates to students and parents.
+                  </p>
+                  <div className="pt-1">
+                    <ConsoleButton
+                      variant="secondary"
+                      size="xs"
+                      onClick={() => setShowNewNoticeModal(true)}
+                    >
+                      + Post First Announcement
+                    </ConsoleButton>
                   </div>
-                )}
-              </ConsoleCard>
-            </div>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--fb-border-subtle)]">
+                  {announcements.slice(0, 3).map(ann => (
+                    <div key={ann.id} className="py-2.5 flex items-start gap-3 text-xs">
+                      {ann.imageUrl ? (
+                        <img
+                          src={ann.imageUrl}
+                          alt={ann.title}
+                          loading="lazy"
+                          className="w-11 h-11 rounded-lg object-cover flex-shrink-0 border border-[#DADCE0] dark:border-[#3C4043]"
+                          onError={e => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
+                          <Megaphone className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-semibold text-[var(--fb-text-primary)]">{ann.title}</span>
+                          <span className="flex-shrink-0 text-[10px] text-[var(--fb-text-muted)] font-mono">
+                            {ann.createdAt.split('T')[0]}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--fb-text-secondary)]">{ann.content}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ConsoleCard>
           </div>
         </div>
       )}

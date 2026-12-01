@@ -33,7 +33,7 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
       whileInView={animated ? { opacity: 1, y: 0 } : undefined}
       viewport={{ once: true, amount: 0.12 }}
       transition={{ duration: 0.24, ease: [0.25, 1, 0.5, 1] }}
-      className={`overflow-hidden rounded-[var(--ui-radius-card)] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-[var(--fb-shadow-xs)] ${className}`}
+      className={`vidya-console-card min-w-0 h-full flex flex-col overflow-hidden rounded-[12px] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-[var(--fb-shadow-xs)] ${className}`}
     >
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 border-b border-[var(--fb-border-subtle)] px-4 py-2.5">
@@ -58,7 +58,7 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
         </header>
       )}
 
-      <div className={noPadding ? bodyClassName : `p-3.5 ${bodyClassName}`}>{children}</div>
+      <div className={noPadding ? `flex-1 ${bodyClassName}` : `flex-1 p-3.5 ${bodyClassName}`}>{children}</div>
 
       {footer && (
         <footer className="border-t border-[var(--fb-border-subtle)] bg-[var(--fb-bg-app)] px-4 py-2.5 text-[13px] text-[var(--fb-text-secondary)]">

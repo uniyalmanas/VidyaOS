@@ -135,7 +135,7 @@ export const OverviewInsights: React.FC<InsightsProps> = ({ onNavigate }) => {
         <LinkButton label="View detailed analytics" onClick={() => onNavigate?.('analytics')} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 w-full items-stretch">
         <ChartFrame
           title="Collection vs receivables"
           subtitle="Paid amount only; pending UPI reports are excluded"
@@ -293,7 +293,7 @@ export const FeeInsights: React.FC<InsightsProps> = ({ onNavigate, onSelectStatu
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 w-full items-stretch">
         <ChartFrame
           title="Collected vs outstanding"
           subtitle="Amounts, not invoice counts"
@@ -405,7 +405,7 @@ export const AttendanceInsights: React.FC<InsightsProps & { initialBatchId?: str
         <MetricCard label="Need attention" value={attendance.needsAttention.length} subtext={`Below ${LOW_ATTENDANCE_THRESHOLD}%`} accentColor={CHART_COLORS.warning} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 w-full items-stretch">
         <ChartFrame
           title="Daily attendance"
           subtitle="Daily present-or-late rate"
@@ -509,7 +509,7 @@ export const ExamInsights: React.FC<InsightsProps> = ({ onNavigate }) => {
         <MetricCard label="Exams with results" value={academics.examTrend.length} subtext="Scheduled exams excluded" accentColor={CHART_COLORS.warning} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 w-full items-stretch">
         <ChartFrame
           title="Exam performance"
           subtitle="Average score by completed assessment"
