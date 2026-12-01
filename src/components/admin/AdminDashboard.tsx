@@ -1138,8 +1138,8 @@ export const AdminDashboard: React.FC = () => {
         batchIds: stBatchIds,
         userId: studentAuthUid,
         guardian: {
-          fatherName: guardianName || `${stName.trim()}'s Father`,
-          fatherPhone: stPhone,
+          fatherName: guardianName || '',
+          fatherPhone: stPhone.trim(),
           parentUserId: parentAuthUid || ''
         },
         status: 'active'
@@ -2292,6 +2292,133 @@ export const AdminDashboard: React.FC = () => {
               <BookOpen className="w-5 h-5 text-[var(--fb-primary)] opacity-80" />
             </div>
           </div>
+
+          {/* Monthly Student Movement: Added Monthly & Left This Month */}
+          {(() => {
+            const currentMonthKey = getIndiaDateString().slice(0, 7);
+            const currentMonthLabel = new Date().toLocaleString('en-IN', { month: 'short', year: 'numeric' });
+            const addedThisMonth = students.filter(s => (s.admissionDate || '').startsWith(currentMonthKey));
+            const leftThisMonthLogs = auditLogs.filter(
+              l =>
+                l.orgId === currentOrg.id &&
+                l.action === 'delete' &&
+                l.targetType === 'student' &&
+                (l.createdAt || '').startsWith(currentMonthKey)
+            );
+            const monthCountsMap = new Map<string, number>();
+            students.forEach(s => {
+              const mk = (s.admissionDate || '').slice(0, 7);
+              if (/^\d{4}-\d{2}$/.test(mk)) {
+                monthCountsMap.set(mk, (monthCountsMap.get(mk) || 0) + 1);
+              }
+            });
+            const recentMonthEntries = Array.from(monthCountsMap.entries())
+              .sort((a, b) => b[0].localeCompare(a[0]))
+              .slice(0, 4);
+
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {/* Added Monthly */}
+                <div className="p-3.5 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                        <TrendingUp className="w-4 h-4" />
+                      </span>
+                      <div>
+                        <div className="text-xs font-semibold text-[var(--fb-text-primary)]">
+                          Students Added Monthly
+                        </div>
+                        <div className="text-[11px] text-[var(--fb-text-secondary)]">
+                          {currentMonthLabel}: <strong className="text-emerald-600 dark:text-emerald-400">+{addedThisMonth.length}</strong> new admission{addedThisMonth.length === 1 ? '' : 's'}
+                        </div>
+                      </div>
+                    </div>
+                    <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      +{addedThisMonth.length}
+                    </span>
+                  </div>
+
+                  {recentMonthEntries.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      {recentMonthEntries.map(([mk, count]) => {
+                        const [yr, mo] = mk.split('-');
+                        const label = new Date(Number(yr), Number(mo) - 1, 1).toLocaleString('en-IN', {
+                          month: 'short',
+                          year: '2-digit'
+                        });
+                        return (
+                          <span
+                            key={mk}
+                            className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${
+                              mk === currentMonthKey
+                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25 font-semibold'
+                                : 'bg-[var(--fb-bg-app)] text-[var(--fb-text-secondary)] border-[var(--fb-border)]'
+                            }`}
+                          >
+                            {label}: +{count}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {addedThisMonth.length > 0 && (
+                    <div className="text-[11px] text-[var(--fb-text-secondary)] truncate pt-0.5">
+                      Recent: <span className="font-medium text-[var(--fb-text-primary)]">
+                        {addedThisMonth.slice(0, 3).map(s => s.name).join(', ')}
+                        {addedThisMonth.length > 3 ? ` +${addedThisMonth.length - 3} more` : ''}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Left This Month */}
+                <div className="p-3.5 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-500/12 text-rose-600 dark:text-rose-400">
+                        <Users className="w-4 h-4" />
+                      </span>
+                      <div>
+                        <div className="text-xs font-semibold text-[var(--fb-text-primary)]">
+                          Students Left This Month
+                        </div>
+                        <div className="text-[11px] text-[var(--fb-text-secondary)]">
+                          Vacated / removed in {currentMonthLabel}
+                        </div>
+                      </div>
+                    </div>
+                    <span className={`text-lg font-bold tabular-nums ${leftThisMonthLogs.length > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--fb-text-muted)]'}`}>
+                      {leftThisMonthLogs.length}
+                    </span>
+                  </div>
+
+                  {leftThisMonthLogs.length === 0 ? (
+                    <div className="text-xs text-emerald-600 dark:text-emerald-400 font-medium pt-0.5">
+                      0 students left in {currentMonthLabel} · 100% retention this month
+                    </div>
+                  ) : (
+                    <div className="space-y-1 pt-0.5">
+                      {leftThisMonthLogs.slice(0, 3).map(log => (
+                        <div key={log.id} className="flex items-center justify-between gap-2 text-[11px] text-[var(--fb-text-secondary)]">
+                          <span className="truncate">{log.summary}</span>
+                          <span className="flex-shrink-0 font-mono text-[10px] text-[var(--fb-text-muted)]">
+                            {(log.createdAt || '').split('T')[0]}
+                          </span>
+                        </div>
+                      ))}
+                      {leftThisMonthLogs.length > 3 && (
+                        <div className="text-[11px] text-[var(--fb-text-muted)]">
+                          +{leftThisMonthLogs.length - 3} more in Audit Trail
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           <DataTable
             columns={[
@@ -4695,22 +4822,20 @@ export const AdminDashboard: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Father / Guardian Name</label>
+                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Father / Guardian Name (Optional)</label>
                   <input
                     type="text"
-                    required
-                    placeholder="e.g. Suresh Pandey"
+                    placeholder="e.g. Suresh Pandey (can add later)"
                     value={stFather}
                     onChange={e => setStFather(e.target.value)}
                     className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
                   />
                 </div>
                 <div>
-                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Parent Mobile (+91)</label>
+                  <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Parent Mobile (+91, Optional)</label>
                   <input
                     type="text"
-                    required
-                    placeholder="+91 98371 00000"
+                    placeholder="+91 98371 00000 (can add later)"
                     value={stPhone}
                     onChange={e => setStPhone(e.target.value)}
                     className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
