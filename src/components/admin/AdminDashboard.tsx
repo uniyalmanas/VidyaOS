@@ -517,7 +517,7 @@ export const AdminDashboard: React.FC = () => {
   const [stSchool, setStSchool] = useState<string>('');
   const [stPhone, setStPhone] = useState<string>('');
   const [stFather, setStFather] = useState<string>('');
-  const [stBatchIds, setStBatchIds] = useState<string[]>(batches[0]?.id ? [batches[0].id] : []);
+  const [stBatchIds, setStBatchIds] = useState<string[]>([]);
   // Student identity + optional login credentials. Logins are keyed on the 10-digit
   // mobile number, so the student needs a number of their own — reusing the
   // parent's would make both Firebase accounts collide.
@@ -525,7 +525,8 @@ export const AdminDashboard: React.FC = () => {
   const [stGender, setStGender] = useState<'' | 'Male' | 'Female' | 'Other'>('');
   const [stStudentPassword, setStStudentPassword] = useState<string>('');
   const [stParentPassword, setStParentPassword] = useState<string>('');
-  const [showAdmissionPasswords, setShowAdmissionPasswords] = useState<boolean>(false);
+  const [showStudentPassword, setShowStudentPassword] = useState<boolean>(false);
+  const [showParentPassword, setShowParentPassword] = useState<boolean>(false);
   const [isAdmitting, setIsAdmitting] = useState<boolean>(false);
 
   // New batch form state
@@ -1001,7 +1002,9 @@ export const AdminDashboard: React.FC = () => {
     setStGender('');
     setStStudentPassword('');
     setStParentPassword('');
-    setStBatchIds(batches[0]?.id ? [batches[0].id] : []);
+    setShowStudentPassword(false);
+    setShowParentPassword(false);
+    setStBatchIds([]);
   };
 
   // F2 — a lead from the Inquiries board is being admitted. Pre-fill the standard
@@ -1024,7 +1027,8 @@ export const AdminDashboard: React.FC = () => {
     setStStudentPhone('');
     setStStudentPassword('');
     setStParentPassword('');
-    setShowAdmissionPasswords(false);
+    setShowStudentPassword(false);
+    setShowParentPassword(false);
     setShowAddStudentModal(true);
   };
 
@@ -4717,51 +4721,53 @@ export const AdminDashboard: React.FC = () => {
               <div className="border border-dashed border-[#DADCE0] dark:border-[#3C4043] rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[#5F6368] dark:text-[#9AA0A6] font-medium">Login credentials (optional)</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowAdmissionPasswords(v => !v)}
-                    className="text-[11px] text-[var(--fb-primary)] hover:underline cursor-pointer font-medium"
-                  >
-                    {showAdmissionPasswords ? 'Hide' : 'Show'}
-                  </button>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Student Login Password</label>
-                    <input
-                      type={showAdmissionPasswords ? 'text' : 'password'}
-                      minLength={8}
-                      placeholder="Blank = no student login"
-                      value={stStudentPassword}
-                      onChange={e => setStStudentPassword(e.target.value)}
-                      className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5 font-mono text-xs"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showStudentPassword ? 'text' : 'password'}
+                        minLength={8}
+                        placeholder="Blank = no student login"
+                        value={stStudentPassword}
+                        onChange={e => setStStudentPassword(e.target.value)}
+                        className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5 pr-9 font-mono text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowStudentPassword(v => !v)}
+                        aria-label={showStudentPassword ? 'Hide student password' : 'Show student password'}
+                        title={showStudentPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5F6368] hover:text-[#202124] dark:text-[#9AA0A6] dark:hover:text-white cursor-pointer"
+                      >
+                        {showStudentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Parent Login Password</label>
-                    <input
-                      type={showAdmissionPasswords ? 'text' : 'password'}
-                      minLength={8}
-                      placeholder="Blank = no parent login"
-                      value={stParentPassword}
-                      onChange={e => setStParentPassword(e.target.value)}
-                      className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5 font-mono text-xs"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showParentPassword ? 'text' : 'password'}
+                        minLength={8}
+                        placeholder="Blank = no parent login"
+                        value={stParentPassword}
+                        onChange={e => setStParentPassword(e.target.value)}
+                        className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5 pr-9 font-mono text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowParentPassword(v => !v)}
+                        aria-label={showParentPassword ? 'Hide parent password' : 'Show parent password'}
+                        title={showParentPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5F6368] hover:text-[#202124] dark:text-[#9AA0A6] dark:hover:text-white cursor-pointer"
+                      >
+                        {showParentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Initial Batch Assignment</label>
-                <select
-                  value={stBatchIds[0]}
-                  onChange={e => setStBatchIds([e.target.value])}
-                  className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5 font-medium"
-                >
-                  {batches.map(b => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
-                  ))}
-                </select>
               </div>
 
               <div className="flex justify-end space-x-2 pt-3 border-t border-[#DADCE0] dark:border-[#3C4043]">
