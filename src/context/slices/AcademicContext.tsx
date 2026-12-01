@@ -37,6 +37,7 @@ import {
 } from '../../lib/firestoreService';
 import { normalizeMeetUrl } from '../../lib/timetable';
 import { ExternalRankRow, mergeExternalResults } from '../../lib/exams';
+import { deleteFileFromStorage } from '../../lib/firebase';
 
 export interface AcademicContextType {
   teachers: Teacher[];
@@ -398,22 +399,18 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
     // Also delete the associated file from Firebase Storage to prevent orphaned files.
     // Only attempt if the URL is a Firebase Storage URL (contains firebasestorage.googleapis.com).
     if (material?.fileUrl && material.fileUrl.includes('firebasestorage.googleapis.com')) {
-      import('../../lib/firebase').then(({ deleteFileFromStorage }) => {
-        // Extract the storage path from the download URL.
-        // Firebase Storage download URLs encode the path as: /o/{encodedPath}?
-        try {
-          const url = new URL(material.fileUrl);
-          const encodedPath = url.pathname.split('/o/')[1];
-          if (encodedPath) {
-            const storagePath = decodeURIComponent(encodedPath.split('?')[0]);
-            deleteFileFromStorage(storagePath).catch(err => {
-              console.warn(`Could not delete storage file for material ${matId}:`, err);
-            });
-          }
-        } catch (e) {
-          console.warn('Could not parse storage URL for cleanup:', e);
+      try {
+        const url = new URL(material.fileUrl);
+        const encodedPath = url.pathname.split('/o/')[1];
+        if (encodedPath) {
+          const storagePath = decodeURIComponent(encodedPath.split('?')[0]);
+          deleteFileFromStorage(storagePath).catch(err => {
+            console.warn(`Could not delete storage file for material ${matId}:`, err);
+          });
         }
-      });
+      } catch (e) {
+        console.warn('Could not parse storage URL for cleanup:', e);
+      }
     }
   };
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { MotionConfig } from 'motion/react';
 import { RouterProvider, useRouter } from './context/RouterContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -8,23 +8,34 @@ import { UserRole } from './types';
 import { Header } from './components/common/Header';
 import { Sidebar } from './components/common/Sidebar';
 import { ToastSnackbar } from './components/common/ToastSnackbar';
-import { AdminDashboard } from './components/admin/AdminDashboard';
-import { ParentPortal } from './components/parent/ParentPortal';
-import { TeacherPortal } from './components/teacher/TeacherPortal';
-import { StudentPortal } from './components/student/StudentPortal';
-import { PlatformDashboard } from './components/saas-owner/PlatformDashboard';
-import { ArchitectureModal } from './components/architecture/ArchitectureModal';
-import { ReceiptModal } from './components/common/ReceiptModal';
-import { UpiPaymentModal } from './components/common/UpiPaymentModal';
-import { WhatsAppShareModal } from './components/common/WhatsAppShareModal';
-import { HelpSupportModal } from './components/common/HelpSupportModal';
-import { LoginModal } from './components/auth/LoginModal';
-import { LoginPage } from './components/auth/LoginPage';
-import { RegisterCenterModal } from './components/auth/RegisterCenterModal';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
 import { MobileBottomNav } from './components/common/MobileBottomNav';
 import { ProtectedRoute } from './components/auth/ProtectedRoute';
-import { LandingPage } from './components/landing/LandingPage';
+
+// Route & Portal Code Splitting (keeps initial bundle fast without changing UI)
+const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const ParentPortal = lazy(() => import('./components/parent/ParentPortal').then(m => ({ default: m.ParentPortal })));
+const TeacherPortal = lazy(() => import('./components/teacher/TeacherPortal').then(m => ({ default: m.TeacherPortal })));
+const StudentPortal = lazy(() => import('./components/student/StudentPortal').then(m => ({ default: m.StudentPortal })));
+const PlatformDashboard = lazy(() => import('./components/saas-owner/PlatformDashboard').then(m => ({ default: m.PlatformDashboard })));
+const LandingPage = lazy(() => import('./components/landing/LandingPage').then(m => ({ default: m.LandingPage })));
+const LoginPage = lazy(() => import('./components/auth/LoginPage').then(m => ({ default: m.LoginPage })));
+const LoginModal = lazy(() => import('./components/auth/LoginModal').then(m => ({ default: m.LoginModal })));
+const RegisterCenterModal = lazy(() => import('./components/auth/RegisterCenterModal').then(m => ({ default: m.RegisterCenterModal })));
+const ArchitectureModal = lazy(() => import('./components/architecture/ArchitectureModal').then(m => ({ default: m.ArchitectureModal })));
+const ReceiptModal = lazy(() => import('./components/common/ReceiptModal').then(m => ({ default: m.ReceiptModal })));
+const UpiPaymentModal = lazy(() => import('./components/common/UpiPaymentModal').then(m => ({ default: m.UpiPaymentModal })));
+const WhatsAppShareModal = lazy(() => import('./components/common/WhatsAppShareModal').then(m => ({ default: m.WhatsAppShareModal })));
+const HelpSupportModal = lazy(() => import('./components/common/HelpSupportModal').then(m => ({ default: m.HelpSupportModal })));
+
+const PortalLoadingFallback: React.FC = () => (
+  <div className="flex min-h-[50vh] items-center justify-center p-6">
+    <div className="flex items-center gap-3 text-sm font-medium text-[var(--fb-text-secondary)]">
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--fb-primary)] border-t-transparent" />
+      <span>Loading workspace…</span>
+    </div>
+  </div>
+);
 import {
   Building2,
   Users,
@@ -427,12 +438,14 @@ const MainView: React.FC = () => {
   if (isAuthRoute) {
     return (
       <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#131314]">
-        <LoginPage onOpenRegister={handleOpenRegister} />
-        <RegisterCenterModal
-          isOpen={showRegisterModal}
-          onClose={() => setShowRegisterModal(false)}
-          initialPlanId={registerPlanId}
-        />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <LoginPage onOpenRegister={handleOpenRegister} />
+          <RegisterCenterModal
+            isOpen={showRegisterModal}
+            onClose={() => setShowRegisterModal(false)}
+            initialPlanId={registerPlanId}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -442,30 +455,32 @@ const MainView: React.FC = () => {
   if (isLanding) {
     return (
       <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#131314]">
-        <LandingPage
-          onSelectRole={handleRoleSelect}
-          onEnterApp={() => {
-            if (currentUser.role === 'CENTER_ADMIN') navigate(`/admin/${currentOrg.id || currentUser.orgId || 'org-apex'}`);
-            else if (currentUser.role === 'PARENT') navigate('/parent');
-            else if (currentUser.role === 'TEACHER') navigate('/teacher');
-            else if (currentUser.role === 'STUDENT') navigate('/student');
-            else if (currentUser.role === 'PLATFORM_OWNER') navigate('/owner');
-            else navigate('/login');
-          }}
-          onOpenLogin={() => {
-            setShowLoginModal(true);
-            navigate('/login', { replace: true });
-          }}
-          onOpenArchitecture={() => setShowArchitectureModal(true)}
-          onOpenRegister={handleOpenRegister}
-        />
-        <LoginModal onOpenRegister={handleOpenRegister} />
-        <ArchitectureModal />
-        <RegisterCenterModal
-          isOpen={showRegisterModal}
-          onClose={() => setShowRegisterModal(false)}
-          initialPlanId={registerPlanId}
-        />
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <LandingPage
+            onSelectRole={handleRoleSelect}
+            onEnterApp={() => {
+              if (currentUser.role === 'CENTER_ADMIN') navigate(`/admin/${currentOrg.id || currentUser.orgId || 'org-apex'}`);
+              else if (currentUser.role === 'PARENT') navigate('/parent');
+              else if (currentUser.role === 'TEACHER') navigate('/teacher');
+              else if (currentUser.role === 'STUDENT') navigate('/student');
+              else if (currentUser.role === 'PLATFORM_OWNER') navigate('/owner');
+              else navigate('/login');
+            }}
+            onOpenLogin={() => {
+              setShowLoginModal(true);
+              navigate('/login', { replace: true });
+            }}
+            onOpenArchitecture={() => setShowArchitectureModal(true)}
+            onOpenRegister={handleOpenRegister}
+          />
+          <LoginModal onOpenRegister={handleOpenRegister} />
+          <ArchitectureModal />
+          <RegisterCenterModal
+            isOpen={showRegisterModal}
+            onClose={() => setShowRegisterModal(false)}
+            initialPlanId={registerPlanId}
+          />
+        </Suspense>
       </div>
     );
   }
@@ -501,31 +516,33 @@ const MainView: React.FC = () => {
         )}
 
         <main className="custom-scrollbar relative flex-1 overflow-y-auto pb-24 md:pb-8">
-          {currentUser.role === 'PLATFORM_OWNER' && !normalizedPath.startsWith('/admin') && (
-            <ProtectedRoute allowedRoles={['PLATFORM_OWNER']}>
-              <PlatformDashboard />
-            </ProtectedRoute>
-          )}
-          {(currentUser.role === 'CENTER_ADMIN' || currentUser.role === 'STAFF' || (currentUser.role === 'PLATFORM_OWNER' && normalizedPath.startsWith('/admin'))) && (
-            <ProtectedRoute allowedRoles={['CENTER_ADMIN', 'STAFF', 'PLATFORM_OWNER']}>
-              <AdminDashboard />
-            </ProtectedRoute>
-          )}
-          {currentUser.role === 'PARENT' && (
-            <ProtectedRoute allowedRoles={['PARENT']}>
-              <ParentPortal />
-            </ProtectedRoute>
-          )}
-          {currentUser.role === 'TEACHER' && (
-            <ProtectedRoute allowedRoles={['TEACHER']}>
-              <TeacherPortal />
-            </ProtectedRoute>
-          )}
-          {currentUser.role === 'STUDENT' && (
-            <ProtectedRoute allowedRoles={['STUDENT']}>
-              <StudentPortal />
-            </ProtectedRoute>
-          )}
+          <Suspense fallback={<PortalLoadingFallback />}>
+            {currentUser.role === 'PLATFORM_OWNER' && !normalizedPath.startsWith('/admin') && (
+              <ProtectedRoute allowedRoles={['PLATFORM_OWNER']}>
+                <PlatformDashboard />
+              </ProtectedRoute>
+            )}
+            {(currentUser.role === 'CENTER_ADMIN' || currentUser.role === 'STAFF' || (currentUser.role === 'PLATFORM_OWNER' && normalizedPath.startsWith('/admin'))) && (
+              <ProtectedRoute allowedRoles={['CENTER_ADMIN', 'STAFF', 'PLATFORM_OWNER']}>
+                <AdminDashboard />
+              </ProtectedRoute>
+            )}
+            {currentUser.role === 'PARENT' && (
+              <ProtectedRoute allowedRoles={['PARENT']}>
+                <ParentPortal />
+              </ProtectedRoute>
+            )}
+            {currentUser.role === 'TEACHER' && (
+              <ProtectedRoute allowedRoles={['TEACHER']}>
+                <TeacherPortal />
+              </ProtectedRoute>
+            )}
+            {currentUser.role === 'STUDENT' && (
+              <ProtectedRoute allowedRoles={['STUDENT']}>
+                <StudentPortal />
+              </ProtectedRoute>
+            )}
+          </Suspense>
         </main>
       </div>
 
@@ -657,17 +674,19 @@ const MainView: React.FC = () => {
       )}
 
       {/* Global Modals */}
-      <LoginModal onOpenRegister={handleOpenRegister} />
-      <RegisterCenterModal
-        isOpen={showRegisterModal}
-        onClose={() => setShowRegisterModal(false)}
-        initialPlanId={registerPlanId}
-      />
-      <ArchitectureModal />
-      <HelpSupportModal />
-      <ReceiptModal />
-      <UpiPaymentModal />
-      <WhatsAppShareModal />
+      <Suspense fallback={null}>
+        <LoginModal onOpenRegister={handleOpenRegister} />
+        <RegisterCenterModal
+          isOpen={showRegisterModal}
+          onClose={() => setShowRegisterModal(false)}
+          initialPlanId={registerPlanId}
+        />
+        <ArchitectureModal />
+        <HelpSupportModal />
+        <ReceiptModal />
+        <UpiPaymentModal />
+        <WhatsAppShareModal />
+      </Suspense>
       <ToastSnackbar />
       <OfflineIndicator />
     </div>
