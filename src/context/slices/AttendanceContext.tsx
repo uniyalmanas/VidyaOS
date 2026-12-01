@@ -83,26 +83,28 @@ export const AttendanceProvider: React.FC<AttendanceProviderProps> = ({
   }, [attendanceRecords, currentOrg.id, isPlatformOwner]);
 
   const markAttendance = ({ batchId, studentId, date, status, remarks }: { batchId: string; studentId: string; date: string; status: AttendanceStatus; remarks?: string }) => {
+    const existing = attendanceRecords.find(
+      a => a.batchId === batchId && a.studentId === studentId && a.date === date
+    );
+    const isAbsent = status === 'absent';
+    const record: AttendanceRecord = {
+      id: existing?.id || `att-${batchId}-${date}-${studentId}`,
+      orgId: currentOrg.id,
+      branchId: selectedBranchId !== 'all' ? selectedBranchId : (currentOrg.branches[0]?.id || 'branch-1'),
+      batchId,
+      studentId,
+      date,
+      status,
+      ...(remarks !== undefined ? { remarks } : {}),
+      markedByUserId: currentUser.id,
+      markedAt: new Date().toISOString(),
+      whatsappAlertSent: isAbsent
+    };
+
+    void persistAttendanceToFirestore(record);
+
     setAttendanceRecords(prev => {
       const existingIdx = prev.findIndex(a => a.batchId === batchId && a.studentId === studentId && a.date === date);
-      const isAbsent = status === 'absent';
-
-      const record: AttendanceRecord = {
-        id: existingIdx >= 0 ? prev[existingIdx].id : `att-${Date.now()}-${studentId}`,
-        orgId: currentOrg.id,
-        branchId: selectedBranchId !== 'all' ? selectedBranchId : (currentOrg.branches[0]?.id || 'branch-1'),
-        batchId,
-        studentId,
-        date,
-        status,
-        remarks,
-        markedByUserId: currentUser.id,
-        markedAt: new Date().toISOString(),
-        whatsappAlertSent: isAbsent
-      };
-
-      persistAttendanceToFirestore(record);
-
       if (existingIdx >= 0) {
         const updated = [...prev];
         updated[existingIdx] = record;
@@ -116,9 +118,13 @@ export const AttendanceProvider: React.FC<AttendanceProviderProps> = ({
     const batch = batches.find(b => b.id === batchId);
     if (!batch) return;
 
+    const now = new Date().toISOString();
     const newRecords: AttendanceRecord[] = batch.studentIds.map(studentId => {
+      const existing = attendanceRecords.find(
+        a => a.batchId === batchId && a.studentId === studentId && a.date === date
+      );
       const rec: AttendanceRecord = {
-        id: `att-${Date.now()}-${studentId}`,
+        id: existing?.id || `att-${batchId}-${date}-${studentId}`,
         orgId: currentOrg.id,
         branchId: batch.branchId,
         batchId,
@@ -126,9 +132,9 @@ export const AttendanceProvider: React.FC<AttendanceProviderProps> = ({
         date,
         status: 'present',
         markedByUserId: currentUser.id,
-        markedAt: new Date().toISOString()
+        markedAt: now
       };
-      persistAttendanceToFirestore(rec);
+      void persistAttendanceToFirestore(rec);
       return rec;
     });
 

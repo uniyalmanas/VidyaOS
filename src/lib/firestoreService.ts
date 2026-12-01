@@ -1836,7 +1836,7 @@ export async function deleteInvoiceFromFirestore(invoiceId: string): Promise<voi
 
 export async function persistAttendanceToFirestore(record: AttendanceRecord): Promise<void> {
   try {
-    await setDoc(doc(db, 'attendance', record.id), record);
+    await setDoc(doc(db, 'attendance', record.id), cleanFirestoreData(record));
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `attendance/${record.id}`);
   }

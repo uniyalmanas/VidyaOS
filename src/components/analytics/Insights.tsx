@@ -360,7 +360,7 @@ export const AttendanceInsights: React.FC<InsightsProps & { initialBatchId?: str
   const { students, batches, attendanceRecords, selectedBranchId } = useApp();
   const today = getIndiaDateString();
   const [days, setDays] = useState(7);
-  const [batchId, setBatchId] = useState(initialBatchId);
+  const [batchId, setBatchId] = useState(initialBatchId || 'all');
 
   const scopedBatches = useMemo(() => filterBranch(batches, selectedBranchId), [batches, selectedBranchId]);
   const scopedStudents = useMemo(() => filterBranch(students, selectedBranchId), [students, selectedBranchId]);

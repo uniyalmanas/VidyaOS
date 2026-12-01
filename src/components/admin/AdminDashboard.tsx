@@ -970,16 +970,22 @@ export const AdminDashboard: React.FC = () => {
     let present = 0;
     let absent = 0;
     let late = 0;
+    let unmarked = 0;
     batchEnrolledStudents.forEach(s => {
       const rec = attendanceRecords.find(
         a => a.batchId === attBatchId && a.studentId === s.id && a.date === attDate
       );
-      const status = rec?.status || 'present';
-      if (status === 'present') present++;
-      else if (status === 'absent') absent++;
-      else if (status === 'late') late++;
+      if (!rec) {
+        unmarked++;
+      } else if (rec.status === 'present') {
+        present++;
+      } else if (rec.status === 'absent') {
+        absent++;
+      } else if (rec.status === 'late') {
+        late++;
+      }
     });
-    return { present, absent, late, total: batchEnrolledStudents.length };
+    return { present, absent, late, unmarked, total: batchEnrolledStudents.length };
   }, [batchEnrolledStudents, attendanceRecords, attBatchId, attDate]);
 
   const greetingText = useMemo(() => {
@@ -3016,7 +3022,10 @@ export const AdminDashboard: React.FC = () => {
                   variant="primary"
                   size="xs"
                   icon={<CheckCircle className="w-3.5 h-3.5" />}
-                  onClick={() => markBatchAllPresent(attBatchId, attDate)}
+                  onClick={() => {
+                    markBatchAllPresent(attBatchId, attDate);
+                    showToast(`Marked all ${batchEnrolledStudents.length} students present for ${attDate}`, 'success');
+                  }}
                 >
                   Mark All Present
                 </ConsoleButton>
@@ -3068,7 +3077,7 @@ export const AdminDashboard: React.FC = () => {
           <div className="space-y-3">
             {/* Live Attendance Rollcall Summary & Quick Search */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pb-2 border-b border-[#DADCE0] dark:border-[#3C4043]">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
                   Present: {attSummary.present}
                 </span>
@@ -3078,6 +3087,11 @@ export const AdminDashboard: React.FC = () => {
                 <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
                   Late: {attSummary.late}
                 </span>
+                {attSummary.unmarked > 0 && (
+                  <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                    Unmarked: {attSummary.unmarked}
+                  </span>
+                )}
                 <span className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
                   Total: {attSummary.total}
                 </span>
@@ -3104,16 +3118,23 @@ export const AdminDashboard: React.FC = () => {
                   const rec = attendanceRecords.find(
                     a => a.batchId === attBatchId && a.studentId === student.id && a.date === attDate
                   );
-                  const currentStatus = rec?.status || 'present';
+                  const currentStatus = rec?.status ?? null;
 
                   return (
-                    <div key={student.id} className="py-3 flex items-center justify-between text-xs">
-                      <div className="flex items-center space-x-3">
+                    <div key={student.id} className="py-3 flex items-center justify-between text-xs gap-2">
+                      <div className="flex items-center space-x-3 min-w-0">
                         <StudentAvatar src={student.avatar} name={student.name} size="sm" />
-                        <div>
-                          <div className="font-bold text-[#202124] dark:text-[#E8EAED] text-sm">{student.name}</div>
-                          <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
-                            Roll: {student.rollNo} · Parent: {student.guardian.fatherPhone}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-[#202124] dark:text-[#E8EAED] text-sm truncate">{student.name}</span>
+                            {!rec && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                Not marked
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6] truncate">
+                            Roll: {student.rollNo} · Parent: {student.guardian?.fatherPhone || student.phone || '—'}
                           </div>
                         </div>
                       </div>
