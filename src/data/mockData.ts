@@ -226,8 +226,7 @@ export const MOCK_USERS: User[] = [
     role: 'PLATFORM_OWNER',
     name: 'Kunal Singhal (SaaS Architect)',
     phone: '+91 99999 11223',
-    email: 'kunal@vidyaos.in',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
+    email: 'kunal@vidyaos.in'
   },
   // Apex Academy Admin
   {
@@ -237,8 +236,7 @@ export const MOCK_USERS: User[] = [
     name: 'Er. Manoj Verma',
     phone: '+91 98971 23456',
     email: 'admin@apexacademy.in',
-    branchId: 'branch-rajpur',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80'
+    branchId: 'branch-rajpur'
   },
   // Apex Front Desk Staff
   {
@@ -248,8 +246,7 @@ export const MOCK_USERS: User[] = [
     name: 'Pooja Verma',
     phone: '+91 98765 43299',
     email: 'staff@apexacademy.in',
-    branchId: 'branch-rajpur',
-    avatar: 'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?w=150&auto=format&fit=crop&q=80'
+    branchId: 'branch-rajpur'
   },
   // Apex Teachers
   {
@@ -261,8 +258,7 @@ export const MOCK_USERS: User[] = [
     phone: '+91 97600 33445',
     email: 'anjali@apexacademy.in',
     branchId: 'branch-rajpur',
-    subjects: ['Mathematics', 'Quantitative Aptitude'],
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80'
+    subjects: ['Mathematics', 'Quantitative Aptitude']
   },
   {
     id: 'user-teacher-negi',
@@ -273,8 +269,7 @@ export const MOCK_USERS: User[] = [
     phone: '+91 94111 66554',
     email: 'rohitnegi@apexacademy.in',
     branchId: 'branch-rajpur',
-    subjects: ['Physics', 'Science'],
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80'
+    subjects: ['Physics', 'Science']
   },
   // Parent (Rajesh Sharma with 2 children: Rahul Class 10 and Priya Class 8)
   {
@@ -285,8 +280,7 @@ export const MOCK_USERS: User[] = [
     phone: '+91 98371 99887',
     email: 'rajesh.sharma.parent@gmail.com',
     branchId: 'branch-rajpur',
-    linkedStudentIds: ['stud-rahul-10', 'stud-priya-8'],
-    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80'
+    linkedStudentIds: ['stud-rahul-10', 'stud-priya-8']
   },
   // Parent 2 (Sunita Bhatt - Mother of Ankit Bhatt)
   {
@@ -297,8 +291,7 @@ export const MOCK_USERS: User[] = [
     phone: '+91 98970 44332',
     email: 'sunita.bhatt@gmail.com',
     branchId: 'branch-rajpur',
-    linkedStudentIds: ['stud-ankit-12'],
-    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80'
+    linkedStudentIds: ['stud-ankit-12']
   },
   // Student: Rahul Sharma
   {
@@ -309,8 +302,7 @@ export const MOCK_USERS: User[] = [
     name: 'Rahul Sharma',
     phone: '+91 98371 99880',
     email: 'rahul.s@student.apex.in',
-    branchId: 'branch-rajpur',
-    avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80'
+    branchId: 'branch-rajpur'
   }
 ];
 
@@ -324,7 +316,6 @@ export const MOCK_TEACHERS: Teacher[] = [
     name: 'Prof. Anjali Sharma',
     phone: '+91 97600 33445',
     email: 'anjali@apexacademy.in',
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
     qualification: 'M.Sc. Mathematics (Gold Medalist), B.Ed',
     subjects: ['Class 10 Mathematics', 'Class 12 Applied Math', 'JEE Foundation Math'],
     assignedBatchIds: ['batch-c10-math', 'batch-jee-math'],
@@ -340,7 +331,6 @@ export const MOCK_TEACHERS: Teacher[] = [
     name: 'Dr. Rohit Negi',
     phone: '+91 94111 66554',
     email: 'rohitnegi@apexacademy.in',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
     qualification: 'Ph.D. Physics (IIT Roorkee)',
     subjects: ['Class 10 Science (Physics)', 'Class 12 Physics (JEE/NEET)'],
     assignedBatchIds: ['batch-c10-sci', 'batch-c12-phy'],
@@ -356,7 +346,6 @@ export const MOCK_TEACHERS: Teacher[] = [
     name: 'Ms. Priyanka Dobhal',
     phone: '+91 98112 33441',
     email: 'priyanka@apexacademy.in',
-    avatar: 'https://images.unsplash.com/photo-1580894732444-8ecded7900cd?w=150&auto=format&fit=crop&q=80',
     qualification: 'M.Sc. Chemistry, CSIR-NET',
     subjects: ['Class 10 Science (Chemistry)', 'Class 12 Chemistry'],
     assignedBatchIds: ['batch-c10-sci'],
@@ -383,7 +372,6 @@ export const MOCK_STUDENTS: Student[] = [
     phone: '+91 98371 99887',
     email: 'rahul.sharma@gmail.com',
     address: 'B-14, Dalanwala, Dehradun',
-    avatar: 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=150&auto=format&fit=crop&q=80',
     batchIds: ['batch-c10-math', 'batch-c10-sci'],
     guardian: {
       fatherName: 'Rajesh Sharma',
@@ -411,7 +399,6 @@ export const MOCK_STUDENTS: Student[] = [
     phone: '+91 98371 99887',
     email: 'priya.sharma@gmail.com',
     address: 'B-14, Dalanwala, Dehradun',
-    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80',
     batchIds: ['batch-c8-found'],
     guardian: {
       fatherName: 'Rajesh Sharma',
@@ -439,7 +426,6 @@ export const MOCK_STUDENTS: Student[] = [
     phone: '+91 98970 44332',
     email: 'ankit.bhatt@gmail.com',
     address: 'H-9, Kaulagarh Road, Dehradun',
-    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80',
     batchIds: ['batch-c12-phy', 'batch-jee-math'],
     guardian: {
       fatherName: 'Sunil Bhatt',
@@ -467,7 +453,6 @@ export const MOCK_STUDENTS: Student[] = [
     phone: '+91 98975 11229',
     email: 'aarav.joshi@gmail.com',
     address: 'Flat 302, Green View, Vasant Vihar',
-    avatar: 'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?w=150&auto=format&fit=crop&q=80',
     batchIds: ['batch-c10-math', 'batch-c10-sci'],
     guardian: {
       fatherName: 'Vipin Joshi',
@@ -493,7 +478,6 @@ export const MOCK_STUDENTS: Student[] = [
     phone: '+91 94129 88771',
     email: 'sneha.c@gmail.com',
     address: 'Near Parade Ground, Dehradun',
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
     batchIds: ['batch-c10-math', 'batch-c10-sci'],
     guardian: {
       fatherName: 'Deepak Chauhan',

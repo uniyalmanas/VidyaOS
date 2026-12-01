@@ -133,7 +133,7 @@ export interface Student {
   phone: string;
   email?: string;
   address: string;
-  avatar: string;
+  avatar?: string;
   batchIds: string[];
   bloodGroup?: string;
   guardian: {
@@ -157,7 +157,7 @@ export interface Teacher {
   name: string;
   phone: string;
   email: string;
-  avatar: string;
+  avatar?: string;
   qualification: string;
   subjects: string[];
   assignedBatchIds: string[];
@@ -518,6 +518,7 @@ export interface Announcement {
   createdBy: string;
   channel: ('in-app' | 'whatsapp' | 'sms')[];
   whatsappTemplate?: string;
+  imageUrl?: string;
 }
 
 export interface SubscriptionPlan {

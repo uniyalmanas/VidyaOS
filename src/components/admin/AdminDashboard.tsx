@@ -39,6 +39,7 @@ import {
   Search,
   ChevronRight,
   Upload,
+  Camera,
   Trash2,
   Building2,
   Sparkles,
@@ -90,6 +91,7 @@ import { usageBoard, estimatedMonthlyCloudCost, skuGrantLabel, storeCatalog } fr
 import { EditProfileModal } from '../profile/EditProfileModal';
 import { BulkStudentImportModal } from './BulkStudentImportModal';
 import { ProgramTrackSelect, ProgramLevelSelect } from '../common/ProgramSelect';
+import { PhotoUploadInput } from '../common/PhotoUploadInput';
 import { allLevels } from '../../lib/programs';
 import { StudentIdCardModal } from '../documents/StudentIdCardModal';
 import { TransferCertificateModal } from '../documents/TransferCertificateModal';
@@ -103,8 +105,11 @@ import {
   PaginationLoadStrip,
   ActionDropdown,
   StudentAvatar,
-  Column
+  Column,
+  EmptyStateIllustration,
+  SubjectThumbnail
 } from '../ui';
+import { OverviewWelcomeBanner } from './OverviewWelcomeBanner';
 import { InstituteMessenger } from '../chat/InstituteMessenger';
 import { AuditTrailModule } from './AuditTrailModule';
 import { InquiriesModule } from './InquiriesModule';
@@ -278,6 +283,7 @@ export const AdminDashboard: React.FC = () => {
   const [teacherQualification, setTeacherQualification] = useState<string>('B.Tech / M.Sc');
   const [teacherSubject, setTeacherSubject] = useState<string>('Mathematics');
   const [teacherSalary, setTeacherSalary] = useState<number>(35000);
+  const [teacherAvatar, setTeacherAvatar] = useState<string>('');
   const [showCollectFeeModal, setShowCollectFeeModal] = useState<boolean>(false);
   const [showNewExamModal, setShowNewExamModal] = useState<boolean>(false);
   // F10 — new exam form fields (kind + all-India flag).
@@ -501,6 +507,7 @@ export const AdminDashboard: React.FC = () => {
 
   // New student form state
   const [stName, setStName] = useState<string>('');
+  const [stAvatar, setStAvatar] = useState<string>('');
   const [stClass, setStClass] = useState<string>('Class 10');
   const [stBoard, setStBoard] = useState<IndianBoard>('Board level');
   const [stSchool, setStSchool] = useState<string>('');
@@ -530,6 +537,7 @@ export const AdminDashboard: React.FC = () => {
   const [noticeTitle, setNoticeTitle] = useState<string>('');
   const [noticeContent, setNoticeContent] = useState<string>('');
   const [noticeAudience, setNoticeAudience] = useState<'all' | 'parents' | 'students' | 'teachers'>('parents');
+  const [noticeImageUrl, setNoticeImageUrl] = useState<string>('');
 
   // Center Fee Counter UPI Settings state
   const [upiSettingsId, setUpiSettingsId] = useState<string>(currentOrg?.upiId || '');
@@ -981,6 +989,7 @@ export const AdminDashboard: React.FC = () => {
 
   const resetStudentForm = () => {
     setStName('');
+    setStAvatar('');
     setStFather('');
     setStSchool('');
     setStPhone('');
@@ -1117,7 +1126,7 @@ export const AdminDashboard: React.FC = () => {
         admissionDate: new Date().toISOString().split('T')[0],
         phone: studentDigits ? `+91 ${studentDigits}` : stPhone,
         address: '',
-        avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(stName.trim())}`,
+        avatar: stAvatar.trim() || undefined,
         batchIds: stBatchIds,
         userId: studentAuthUid,
         guardian: {
@@ -1327,7 +1336,7 @@ export const AdminDashboard: React.FC = () => {
       subjects: teacherSubject.split(',').map(s => s.trim()).filter(Boolean),
       salary: teacherSalary || 35000,
       assignedBatchIds: [], // Admin assigns batches separately to avoid unintended assignments
-      avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(teacherName)}`,
+      avatar: teacherAvatar.trim() || undefined,
       status: 'active'
     });
 
@@ -1340,6 +1349,7 @@ export const AdminDashboard: React.FC = () => {
 
     setShowAddTeacherModal(false);
     setTeacherName('');
+    setTeacherAvatar('');
     setTeacherEmail('');
     setTeacherPhone('');
     setTeacherPassword('');
@@ -1541,6 +1551,7 @@ export const AdminDashboard: React.FC = () => {
     const newNotice = createAnnouncement({
       title: noticeTitle,
       content: noticeContent,
+      imageUrl: noticeImageUrl.trim() || undefined,
       targetAudience: noticeAudience,
       priority: 'normal',
       channel: ['in-app', 'whatsapp']
@@ -1556,6 +1567,7 @@ export const AdminDashboard: React.FC = () => {
     setShowNewNoticeModal(false);
     setNoticeTitle('');
     setNoticeContent('');
+    setNoticeImageUrl('');
   };
 
   const handleSendWhatsAppFeeReminder = (inv: FeeInvoice) => {
@@ -1757,78 +1769,33 @@ export const AdminDashboard: React.FC = () => {
       {/* 2. OVERVIEW MODULE */}
       {currentModule === 'overview' && (
         <div className="space-y-5">
-          {/* Institute Mission Control Briefing Banner */}
-          <div className="relative overflow-hidden rounded-2xl border border-[var(--fb-border)] bg-gradient-to-br from-white via-white to-amber-50/40 dark:from-[#141417] dark:via-[#141417] dark:to-amber-950/15 p-5 sm:p-6 shadow-xs">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                    <Sparkles className="w-3.5 h-3.5" />
-                  </span>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300 font-display">
-                    {greetingText}, {isStaff ? 'Desk Coordinator' : 'Institute Director'}
-                  </span>
-                </div>
-                <h1 className="text-xl sm:text-2xl font-bold font-display tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
-                  {currentOrg.name}
-                </h1>
-                <p className="text-xs text-[var(--fb-text-secondary)] flex items-center gap-1.5 flex-wrap">
-                  <span className="font-medium text-[#0F172A] dark:text-[#E2E8F0]">{formattedTodayDate}</span>
-                  <span>·</span>
-                  <span className="font-medium text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)]">
-                    {activeBatchesCount} Active Batches
-                  </span>
-                  <span>·</span>
-                  <span>{totalStudents} Enrolled Learners</span>
-                </p>
-              </div>
-
-              {/* Quick Action Drawer */}
-              <div className="flex flex-wrap items-center gap-2">
-                <ConsoleButton
-                  variant="primary"
-                  size="sm"
-                  icon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={() => setShowAddStudentModal(true)}
-                  className="shadow-sm shadow-indigo-500/25"
-                >
-                  Admit Student
-                </ConsoleButton>
-                <ConsoleButton
-                  variant="secondary"
-                  size="sm"
-                  icon={<CreditCard className="w-3.5 h-3.5 text-amber-500" />}
-                  onClick={() => {
-                    if (invoices.length > 0) {
-                      const firstUnpaid = invoices.find(i => i.status !== 'paid') || invoices[0];
-                      setSelectedInvoiceToCollect(firstUnpaid.id);
-                      setShowCollectFeeModal(true);
-                    } else {
-                      setShowGenerateInvoiceModal(true);
-                    }
-                  }}
-                >
-                  Record Fee
-                </ConsoleButton>
-                <ConsoleButton
-                  variant="secondary"
-                  size="sm"
-                  icon={<QrCode className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
-                  onClick={() => {
-                    const firstPending = invoices.find(i => i.status !== 'paid') || invoices[0];
-                    if (firstPending) {
-                      setActiveUpiModalInvoice(firstPending);
-                    } else {
-                      showToast('No pending invoices available for desk QR', 'info');
-                    }
-                  }}
-                  title="Open Desk Counter UPI QR"
-                >
-                  Desk QR
-                </ConsoleButton>
-              </div>
-            </div>
-          </div>
+          {/* Institute Mission Control Photographic Briefing Banner */}
+          <OverviewWelcomeBanner
+            currentOrg={currentOrg}
+            isStaff={isStaff}
+            activeBatchesCount={activeBatchesCount}
+            totalStudents={totalStudents}
+            formattedTodayDate={formattedTodayDate}
+            invoices={invoices}
+            onAdmitStudent={() => setShowAddStudentModal(true)}
+            onRecordFee={() => {
+              if (invoices.length > 0) {
+                const firstUnpaid = invoices.find(i => i.status !== 'paid') || invoices[0];
+                setSelectedInvoiceToCollect(firstUnpaid.id);
+                setShowCollectFeeModal(true);
+              } else {
+                setShowGenerateInvoiceModal(true);
+              }
+            }}
+            onOpenDeskQr={() => {
+              const firstPending = invoices.find(i => i.status !== 'paid') || invoices[0];
+              if (firstPending) {
+                setActiveUpiModalInvoice(firstPending);
+              } else {
+                showToast('No pending invoices available for desk QR', 'info');
+              }
+            }}
+          />
 
           {/* Focus strip: the two decisions an owner needs to make today */}
           <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
@@ -2040,12 +2007,15 @@ export const AdminDashboard: React.FC = () => {
                       return (
                         <div key={b.id} className="py-3 flex items-center justify-between text-xs gap-3">
                           <div className="flex items-center space-x-3 min-w-0">
-                            <span className="px-2 py-1 rounded bg-amber-500/10 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/20 font-mono font-semibold text-[11px] whitespace-nowrap">
-                              {b.timeSlot.split(' - ')[0] || '5:00 PM'}
-                            </span>
+                            <SubjectThumbnail subject={b.subject} batchName={b.name} size="sm" />
                             <div className="truncate">
-                              <div className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED] truncate">
-                                {b.name}
+                              <div className="flex items-center gap-2">
+                                <span className="px-1.5 py-0.5 rounded bg-amber-500/10 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/20 font-mono font-semibold text-[10px] whitespace-nowrap">
+                                  {b.timeSlot.split(' - ')[0] || '5:00 PM'}
+                                </span>
+                                <span className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED] truncate">
+                                  {b.name}
+                                </span>
                               </div>
                               <div className="text-[12px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5 truncate">
                                 {b.subject} · {b.classGrade} · {b.classroom} · {faculty?.name || 'Faculty'}
@@ -2244,15 +2214,30 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 ) : (
                   <div className="divide-y divide-[var(--fb-border-subtle)]">
-                    {announcements.slice(0, 2).map(ann => (
-                      <div key={ann.id} className="py-2 text-xs">
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="truncate font-medium text-[var(--fb-text-primary)]">{ann.title}</span>
-                          <span className="flex-shrink-0 text-[10px] text-[var(--fb-text-muted)]">
-                            {ann.createdAt.split('T')[0]}
-                          </span>
+                    {announcements.slice(0, 3).map(ann => (
+                      <div key={ann.id} className="py-2.5 flex items-start gap-3 text-xs">
+                        {ann.imageUrl ? (
+                          <img
+                            src={ann.imageUrl}
+                            alt={ann.title}
+                            loading="lazy"
+                            className="w-11 h-11 rounded-lg object-cover flex-shrink-0 border border-[#DADCE0] dark:border-[#3C4043]"
+                            onError={e => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-lg bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
+                            <Megaphone className="w-4 h-4" />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-semibold text-[var(--fb-text-primary)]">{ann.title}</span>
+                            <span className="flex-shrink-0 text-[10px] text-[var(--fb-text-muted)] font-mono">
+                              {ann.createdAt.split('T')[0]}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--fb-text-secondary)]">{ann.content}</p>
                         </div>
-                        <p className="mt-1 line-clamp-2 text-[11px] text-[var(--fb-text-secondary)]">{ann.content}</p>
                       </div>
                     ))}
                   </div>
@@ -2679,24 +2664,15 @@ export const AdminDashboard: React.FC = () => {
           </div>
 
           {batches.length === 0 ? (
-            <div className="app-surface-muted py-12 text-center">
-              <Calendar className="mx-auto h-8 w-8 text-[var(--fb-text-muted)]" />
-              <h3 className="mt-3 text-sm font-semibold text-[var(--fb-text-primary)]">
-                No batches created yet
-              </h3>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-[var(--fb-text-secondary)]">
-                Add a batch to configure its schedule, faculty assignment, classroom and monthly fee.
-              </p>
-              <div className="pt-4">
-                <ConsoleButton
-                  variant="primary"
-                  size="sm"
-                  icon={<Plus className="h-3.5 w-3.5" />}
-                  onClick={() => setShowAddBatchModal(true)}
-                >
-                  Create first batch
-                </ConsoleButton>
-              </div>
+            <div className="app-surface-muted py-6">
+              <EmptyStateIllustration
+                kind="no-batches"
+                title="No batches created yet"
+                description="Add a batch to configure its schedule, faculty assignment, classroom and monthly fee."
+                actionText="Create first batch"
+                actionIcon={<Plus className="h-3.5 w-3.5" />}
+                onAction={() => setShowAddBatchModal(true)}
+              />
             </div>
           ) : (
             <div className="space-y-4">
@@ -2776,11 +2752,14 @@ export const AdminDashboard: React.FC = () => {
                     return (
                       <article key={batch.id} className="app-surface flex h-full flex-col p-4 hover:border-[var(--fb-primary)]/40 transition-colors">
                         <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <h3 className="truncate text-sm font-semibold text-[var(--fb-text-primary)]" title={batch.name}>
-                              {batch.name}
-                            </h3>
-                            <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">{batch.subject}</p>
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <SubjectThumbnail subject={batch.subject} batchName={batch.name} size="sm" />
+                            <div className="min-w-0">
+                              <h3 className="truncate text-sm font-semibold text-[var(--fb-text-primary)]" title={batch.name}>
+                                {batch.name}
+                              </h3>
+                              <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">{batch.subject}</p>
+                            </div>
                           </div>
                           <div className="flex-shrink-0 text-right">
                             <div className="text-sm font-semibold tabular-nums text-[var(--fb-text-primary)]">
@@ -3603,22 +3582,15 @@ export const AdminDashboard: React.FC = () => {
           }
         >
           {exams.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <Award className="w-10 h-10 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
-              <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
-                No diagnostic tests or exams scheduled
-              </p>
-              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] max-w-sm mx-auto">
-                Schedule your center's first mock test, unit exam, or board assessment to record and track student performance.
-              </p>
-              <ConsoleButton
-                variant="primary"
-                size="sm"
-                icon={<Plus className="w-3.5 h-3.5" />}
-                onClick={() => setShowNewExamModal(true)}
-              >
-                Schedule First Test
-              </ConsoleButton>
+            <div className="py-6">
+              <EmptyStateIllustration
+                kind="no-exams"
+                title="No diagnostic tests or exams scheduled"
+                description="Schedule your center's first mock test, unit exam, or board assessment to record and track student performance."
+                actionText="Schedule First Test"
+                actionIcon={<Plus className="w-3.5 h-3.5" />}
+                onAction={() => setShowNewExamModal(true)}
+              />
             </div>
           ) : (
             <div className="space-y-3">
@@ -3716,37 +3688,39 @@ export const AdminDashboard: React.FC = () => {
           }
         >
           {announcements.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <Megaphone className="w-10 h-10 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
-              <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
-                No announcements broadcast yet
-              </p>
-              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] max-w-sm mx-auto">
-                Send urgent circulars, exam dates, and holiday updates to students and parents.
-              </p>
-              <div className="pt-2">
-                <ConsoleButton
-                  variant="primary"
-                  size="sm"
-                  icon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={() => setShowNewNoticeModal(true)}
-                >
-                  Broadcast Notice
-                </ConsoleButton>
-              </div>
+            <div className="py-6">
+              <EmptyStateIllustration
+                kind="no-announcements"
+                title="No announcements broadcast yet"
+                description="Send urgent circulars, exam dates, holiday schedules, and event notices to students and parents."
+                actionText="Broadcast Notice"
+                actionIcon={<Megaphone className="w-3.5 h-3.5" />}
+                onAction={() => setShowNewNoticeModal(true)}
+              />
             </div>
           ) : (
             <div className="space-y-3">
               {announcements.map(ann => (
                 <div
                   key={ann.id}
-                  className="p-4 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-[#F8F9FA] dark:bg-[#282A2C] space-y-2 text-xs"
+                  className="p-4 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-[#F8F9FA] dark:bg-[#282A2C] space-y-3 text-xs"
                 >
+                  {ann.imageUrl && (
+                    <div className="relative w-full h-40 sm:h-48 rounded-lg overflow-hidden bg-slate-100 dark:bg-slate-800 border border-[#DADCE0]/60 dark:border-[#3C4043]">
+                      <img
+                        src={ann.imageUrl}
+                        alt={ann.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover object-center"
+                        onError={e => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+                      />
+                    </div>
+                  )}
                   <div className="flex items-center justify-between">
                     <span className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED]">{ann.title}</span>
                     <StatusChip label={ann.targetAudience} variant="info" size="xs" />
                   </div>
-                  <p className="text-[#3C4043] dark:text-[#C4C7C5] leading-relaxed">{ann.content}</p>
+                  <p className="text-[#3C4043] dark:text-[#C4C7C5] leading-relaxed whitespace-pre-wrap">{ann.content}</p>
                   <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6]">
                     Posted by {ann.createdBy} · {ann.createdAt.split('T')[0]}
                   </div>
@@ -3764,14 +3738,12 @@ export const AdminDashboard: React.FC = () => {
           subtitle="Manage assigned coursework, submission deadlines, and student homework completion"
         >
           {assignments.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <BookOpen className="w-10 h-10 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
-              <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
-                No assignments issued yet
-              </p>
-              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] max-w-sm mx-auto">
-                Faculty can upload and distribute daily practice problems and chapter homework here.
-              </p>
+            <div className="py-6">
+              <EmptyStateIllustration
+                kind="generic"
+                title="No assignments issued yet"
+                description="Faculty can upload and distribute daily practice problems and chapter homework here."
+              />
             </div>
           ) : (
             <div className="space-y-3">
@@ -3815,24 +3787,15 @@ export const AdminDashboard: React.FC = () => {
           }
         >
           {studyMaterials.length === 0 ? (
-            <div className="py-12 text-center space-y-3">
-              <FolderOpen className="w-10 h-10 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
-              <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
-                No study materials uploaded
-              </p>
-              <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] max-w-sm mx-auto">
-                Share revision sheets, NCERT solutions, and test notes with your students.
-              </p>
-              <div className="pt-2">
-                <ConsoleButton
-                  variant="primary"
-                  size="sm"
-                  icon={<Upload className="w-3.5 h-3.5" />}
-                  onClick={() => setShowUploadMaterialModal(true)}
-                >
-                  Upload First Resource
-                </ConsoleButton>
-              </div>
+            <div className="py-6">
+              <EmptyStateIllustration
+                kind="no-materials"
+                title="No study materials uploaded"
+                description="Share revision sheets, NCERT solutions, and test notes with your students."
+                actionText="Upload First Resource"
+                actionIcon={<Upload className="w-3.5 h-3.5" />}
+                onAction={() => setShowUploadMaterialModal(true)}
+              />
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -3940,22 +3903,15 @@ export const AdminDashboard: React.FC = () => {
             }
           >
             {teachers.length === 0 ? (
-              <div className="py-12 text-center space-y-3">
-                <Users className="w-10 h-10 text-[#5F6368] dark:text-[#9AA0A6] mx-auto opacity-40" />
-                <p className="text-sm font-semibold text-[#202124] dark:text-[#E8EAED]">
-                  No faculty added yet
-                </p>
-                <p className="text-xs text-[#5F6368] dark:text-[#9AA0A6] max-w-sm mx-auto">
-                  Add teaching faculty and assign them to batches and subjects.
-                </p>
-                <ConsoleButton
-                  variant="primary"
-                  size="sm"
-                  icon={<Plus className="w-3.5 h-3.5" />}
-                  onClick={() => setShowAddTeacherModal(true)}
-                >
-                  Add First Faculty
-                </ConsoleButton>
+              <div className="py-6">
+                <EmptyStateIllustration
+                  kind="no-teachers"
+                  title="No faculty members added yet"
+                  description="Register teaching faculty, record their educational qualifications, and assign them to specific subject batches."
+                  actionText="Add First Faculty"
+                  actionIcon={<Plus className="w-3.5 h-3.5" />}
+                  onAction={() => setShowAddTeacherModal(true)}
+                />
               </div>
             ) : (
               <div className="space-y-4">
@@ -4984,7 +4940,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-lg rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-lg rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4 max-h-[90vh] overflow-y-auto"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -4994,6 +4950,13 @@ export const AdminDashboard: React.FC = () => {
               Admit New Student
             </h3>
             <form onSubmit={handleCreateStudent} className="space-y-3 text-xs">
+              <PhotoUploadInput
+                value={stAvatar}
+                onChange={setStAvatar}
+                name={stName}
+                label="Student Photograph (Optional)"
+                helperText="Upload official student passport photo (<25 KB compressed)"
+              />
               <div>
                 <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Student Full Name</label>
                 <input
@@ -5295,7 +5258,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4 max-h-[90vh] overflow-y-auto"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -5305,6 +5268,13 @@ export const AdminDashboard: React.FC = () => {
               Add Faculty Member
             </h3>
             <form onSubmit={handleCreateTeacher} className="space-y-3 text-xs">
+              <PhotoUploadInput
+                value={teacherAvatar}
+                onChange={setTeacherAvatar}
+                name={teacherName}
+                label="Faculty Photograph (Optional)"
+                helperText="Upload official faculty portrait (<25 KB compressed)"
+              />
               <div>
                 <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Teacher Full Name</label>
                 <input
@@ -5865,7 +5835,7 @@ export const AdminDashboard: React.FC = () => {
           transition={{ duration: 0.18 }}
         >
           <motion.div
-            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4"
+            className="bg-[var(--fb-bg-surface)] border border-[var(--fb-border)] w-full max-w-md rounded-[var(--ui-radius-card)] p-6 shadow-[var(--fb-shadow-lg)] space-y-4 max-h-[90vh] overflow-y-auto"
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 6 }}
@@ -5910,6 +5880,106 @@ export const AdminDashboard: React.FC = () => {
                   onChange={e => setNoticeContent(e.target.value)}
                   className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
                 />
+              </div>
+
+              <div>
+                <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">
+                  Cover Photo / Event Banner (Optional)
+                </label>
+                {noticeImageUrl ? (
+                  <div className="relative rounded-lg overflow-hidden border border-[#DADCE0] dark:border-[#3C4043] group">
+                    <img
+                      src={noticeImageUrl}
+                      alt="Banner preview"
+                      className="w-full h-28 object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setNoticeImageUrl('')}
+                      className="absolute top-2 right-2 p-1 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                      title="Remove banner"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <label className="flex items-center justify-center gap-2 p-2.5 rounded-lg border border-dashed border-[#DADCE0] dark:border-[#3C4043] hover:border-[var(--fb-primary)] cursor-pointer text-xs text-[#5F6368] dark:text-[#9AA0A6] transition-colors">
+                      <Camera className="w-4 h-4 text-[var(--fb-primary)]" />
+                      <span>Upload Banner Image</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = (evt) => {
+                            const raw = evt.target?.result as string;
+                            const img = new Image();
+                            img.onload = () => {
+                              try {
+                                const canvas = document.createElement('canvas');
+                                const targetW = 640;
+                                const targetH = 280;
+                                canvas.width = targetW;
+                                canvas.height = targetH;
+                                const ctx = canvas.getContext('2d');
+                                if (ctx) {
+                                  ctx.imageSmoothingEnabled = true;
+                                  ctx.imageSmoothingQuality = 'high';
+                                  const aspect = targetW / targetH;
+                                  let sW = img.width;
+                                  let sH = img.height;
+                                  let sX = 0;
+                                  let sY = 0;
+                                  if (img.width / img.height > aspect) {
+                                    sW = img.height * aspect;
+                                    sX = (img.width - sW) / 2;
+                                  } else {
+                                    sH = img.width / aspect;
+                                    sY = (img.height - sH) / 2;
+                                  }
+                                  ctx.drawImage(img, sX, sY, sW, sH, 0, 0, targetW, targetH);
+                                  setNoticeImageUrl(canvas.toDataURL('image/jpeg', 0.82));
+                                  return;
+                                }
+                              } catch (_) {}
+                              setNoticeImageUrl(raw);
+                            };
+                            img.src = raw;
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+                    <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">
+                      <span>Or preset:</span>
+                      <button
+                        type="button"
+                        onClick={() => setNoticeImageUrl('https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&q=80')}
+                        className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10px] font-medium transition-colors"
+                      >
+                        📝 Exam Test
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNoticeImageUrl('https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=800&q=80')}
+                        className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10px] font-medium transition-colors"
+                      >
+                        🏫 Classroom
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNoticeImageUrl('https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=800&q=80')}
+                        className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[10px] font-medium transition-colors"
+                      >
+                        🏆 Achievement
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end space-x-2 pt-3 border-t border-[#DADCE0] dark:border-[#3C4043]">

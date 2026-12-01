@@ -9,6 +9,21 @@ export * from './PaginationLoadStrip';
 export * from './ActionDropdown';
 export * from './StudentAvatar';
 export * from './VidyaLogo';
-export * from './VidyaIllustrations';
+export {
+  VidyaAvatar,
+  type VidyaAvatarProps,
+  HeroIllustration,
+  type HeroIllustrationProps,
+  HowItWorksInfographic,
+  type HowItWorksInfographicProps,
+  type EmptyStateVariant,
+  type EmptyStateIllustrationProps,
+  VidyaWatermark,
+  type VidyaWatermarkProps,
+  VidyaBrandChip,
+  VidyaTrustBadge
+} from './VidyaIllustrations';
 export * from './Reveal';
 export * from './CountUp';
+export * from './EmptyStateIllustration';
+export * from './SubjectThumbnail';
