@@ -78,23 +78,72 @@ const features = [
     points: ['Instant Local-First Performance', 'Background Firestore Sync'] },
 ];
 
-const freeCore = {
-  name: 'Core ERP',
-  price: '₹0',
-  period: 'forever',
-  blurb: 'The full operating system — invoicing, attendance, parent portal, staff & branches. Free for every coaching center, forever. No card required.',
-  cta: 'Register Free Center',
-  items: [
-    { icon: Users, text: '150 students · 2 branches' },
-    { icon: QrCode, text: 'UPI invoicing + receipts' },
-    { icon: BookOpen, text: '20-second attendance' },
-    { icon: Smartphone, text: 'Parent & student portals' },
-    { icon: Network, text: 'Multi-branch topology' },
-    { icon: Image, text: '1 GB media storage' },
-    { icon: Shield, text: 'Offline-first sync' },
-    { icon: Zap, text: 'Push notifications' }
-  ] as const
-};
+const pricingPlans: {
+  id: 'starter' | 'growth' | 'pro';
+  name: string;
+  badge?: string;
+  segment: string;
+  priceMonthly: string;
+  priceAnnual: string;
+  blurb: string;
+  cta: string;
+  featured?: boolean;
+  items: readonly string[];
+}[] = [
+  {
+    id: 'starter',
+    name: 'Starter',
+    segment: '20 – 80 students · Home & single-tutor',
+    priceMonthly: '₹499',
+    priceAnnual: 'or ₹3,999/yr',
+    blurb: 'Everything a solo tutor or small center needs to ditch registers and collect fees faster.',
+    cta: 'Start 14-Day Free Trial',
+    items: [
+      'Up to 80 students · 1 branch',
+      '20-second batch attendance',
+      'Fee receipts + Desk UPI QR',
+      'Student & Parent portals',
+      'Homework, marks & timetable',
+      'Offline-first cloud sync'
+    ]
+  },
+  {
+    id: 'growth',
+    name: 'Growth',
+    badge: 'MOST POPULAR',
+    segment: '80 – 400 students · 2–8 faculty',
+    priceMonthly: '₹1,499',
+    priceAnnual: 'or ₹11,999/yr',
+    blurb: 'Built for growing coaching centers with multiple batches, front-desk staff, and parent alerts.',
+    cta: 'Choose Growth Plan',
+    featured: true,
+    items: [
+      'Up to 400 students · 5 branches',
+      'Staff Desk role & fee counter',
+      'Automated WhatsApp fee reminders',
+      'Faculty batch allotment & salary',
+      'P&L analytics & CSV exports',
+      'Audit trail & inquiry CRM'
+    ]
+  },
+  {
+    id: 'pro',
+    name: 'Pro Academy',
+    segment: '400+ students · Multi-branch',
+    priceMonthly: '₹2,999',
+    priceAnnual: 'or ₹24,999/yr',
+    blurb: 'Full-scale multi-branch operations with custom branding and automated payment reconciliation.',
+    cta: 'Choose Pro Academy',
+    items: [
+      'Unlimited students & branches',
+      'Custom domain & institute brand',
+      'Razorpay auto-reconciliation',
+      'Cross-branch revenue analytics',
+      'Priority onboarding & migration',
+      'Dedicated WhatsApp/phone support'
+    ]
+  }
+];
 
 /** Per-SKU visual identity for the Cloud Store shelf. */
 const skuTints: Record<CloudSkuId, { emoji: string; tint: string }> = {
@@ -119,16 +168,16 @@ const skuIcons: Record<CloudSkuId, React.ElementType> = {
   pro: Gem
 };
 
-/** Rough cloud-stack forecast by center size (used by the ROI calculator). */
+/** Rough plan forecast by center size (used by the ROI calculator). */
 const cloudTierBySize: { max: number; label: string; detail: string; price: string; tone: 'free' | 'mid' | 'pro' }[] = [
-  { max: 150, label: 'Free Forever Core', detail: 'Full ERP · ₹0/mo · no card', price: '₹0', tone: 'free' },
-  { max: 500, label: 'Growth', detail: 'More students & branches + Cloud Messaging + Media', price: '₹1,097/mo', tone: 'mid' },
-  { max: Infinity, label: 'Cloud Pro', detail: 'Everything in the cloud store', price: '₹1,999/mo', tone: 'pro' }
+  { max: 80, label: 'Starter Plan', detail: '20–80 students · or ₹3,999/yr', price: '₹499/mo', tone: 'free' },
+  { max: 400, label: 'Growth Plan', detail: 'Multi-batch, Staff Desk & WhatsApp · or ₹11,999/yr', price: '₹1,499/mo', tone: 'mid' },
+  { max: Infinity, label: 'Pro Academy', detail: 'Unlimited branches & custom domain · or ₹24,999/yr', price: '₹2,999/mo', tone: 'pro' }
 ];
 
 const marqueePhrases = [
-  'Free Forever', '₹0 Gateway Cuts', '20-Second Attendance', 'WhatsApp Alerts',
-  'SSC · Banking · Railways · UPSC', 'Multi-Branch', 'Offline-First Sync', 'No Card Required'
+  '14-Day Free Trial', 'Starts at ₹499/mo', '20-Second Attendance', 'WhatsApp Alerts',
+  'SSC · Banking · Railways · UPSC', 'Multi-Branch', 'Offline-First Sync', 'Desk UPI QR'
 ];
 
 /** Funky scrolling ticker — two identical copies for a seamless -50% loop. */
@@ -1102,7 +1151,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     : 'bg-[#FBF3E4] dark:bg-[#3A2A16] border-amber-400/60'
               }`}>
                 <div>
-                  <span className="text-[10px] font-bold text-[var(--fb-primary)] uppercase tracking-wider block">Your Free-Tier Forecast</span>
+                  <span className="text-[10px] font-bold text-[var(--fb-primary)] uppercase tracking-wider block">Your Recommended Plan</span>
                   <span className="text-xs font-bold">{forecastTier.label} · {forecastTier.detail}</span>
                 </div>
                 <span className={`text-xs font-bold shrink-0 ${forecastTier.tone === 'free' ? 'text-[var(--fb-primary)]' : forecastTier.tone === 'mid' ? 'text-[#188038] dark:text-[#30D158]' : 'text-[#9A5B00] dark:text-[#FBBF24]'}`}>{forecastTier.price}</span>
@@ -1111,103 +1160,93 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className="text-xs text-[var(--fb-primary)] font-semibold">⚡ ~<AnimatedNumber value={staffHoursSaved} format={fmtInt} /> Staff Hours Saved Every Month</div>
 
               <ConsoleButton variant="primary" size="md" onClick={registerCenter} className="w-full justify-center">
-                Start Free — No Card
+                Start 14-Day Free Trial
               </ConsoleButton>
             </div>
           </Reveal>
         </div>
       </section>
 
-      {/* Pricing — Free software, paid cloud */}
+      {/* Pricing — Coaching Center Plans + Cloud Add-ons */}
       <section id="pricing-tiers" className="scroll-mt-24 py-12 sm:py-20 max-w-6xl mx-auto px-4 lg:px-8 space-y-10 sm:space-y-12">
         <Reveal className="max-w-2xl mx-auto">
           <div id="pricing" className="scroll-mt-24 text-center space-y-2">
-            <h2 className={sectionTitle}>Free software · Paid cloud · Zero gatekeeping</h2>
-            <p className={`${heading} font-funky`}>Your core ERP is free. Forever.</p>
+            <h2 className={sectionTitle}>Simple, transparent coaching pricing</h2>
+            <p className={`${heading} font-funky`}>Plans built for Indian tuition &amp; coaching centers</p>
             <p className={`text-[13px] sm:text-sm ${muted}`}>
-              No card. No trial countdown. No per-seat rent. Pay only when you switch on a cloud meter that actually runs on our servers.
+              Start with a 14-day free trial. Save up to 33% with annual billing, and add metered Cloud Store upgrades only when needed.
             </p>
           </div>
         </Reveal>
 
-        <Reveal className="grid grid-cols-1 lg:grid-cols-2 gap-6 max-w-4xl mx-auto">
-          {/* Free Forever core card */}
-          <motion.div
-            variants={fadeUp}
-            whileHover={{ y: -3 }}
-            transition={tFast}
-            className="relative overflow-hidden rounded-3xl gradient-brand text-white p-6 sm:p-8 shadow-[0_24px_60px_-20px_rgba(79,70,229,0.55)]"
-          >
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-              <div className="absolute -top-16 -right-16 h-48 w-48 rounded-full bg-white/10 blur-2xl" />
-              <div className="absolute bottom-0 left-1/3 h-40 w-40 rounded-full bg-[#EA580C]/30 blur-3xl animate-float" />
-            </div>
-            <Sticker emoji="🆓" tilt={-6} className="absolute -top-3 right-5 z-10 bg-white text-[#4F46E5] border-[#C7D2FE]">
-              FREE FOREVER
-            </Sticker>
-            <div className="relative z-10 space-y-4">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] font-funky font-bold uppercase tracking-wider">
-                <Wallet className="w-3 h-3" /> Core ERP · No card required
-              </span>
-              <div>
-                <div className="text-5xl sm:text-6xl font-funky font-extrabold tracking-tight">
-                  ₹0 <span className="text-lg font-semibold text-white/70">/ forever</span>
+        <RevealGroup className="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-5xl mx-auto items-stretch">
+          {pricingPlans.map(plan => (
+            <motion.div
+              key={plan.id}
+              variants={fadeUp}
+              whileHover={{ y: -4 }}
+              transition={tFast}
+              className={`relative overflow-hidden rounded-3xl p-6 sm:p-7 flex flex-col justify-between ${
+                plan.featured
+                  ? 'gradient-brand text-white shadow-[0_24px_60px_-20px_rgba(79,70,229,0.55)]'
+                  : `${card} border border-black/[0.08] dark:border-white/[0.1]`
+              }`}
+            >
+              {plan.badge && (
+                <Sticker emoji="🔥" tilt={-4} className="absolute -top-2.5 right-4 z-10 bg-white text-[#4F46E5] border-[#C7D2FE]">
+                  {plan.badge}
+                </Sticker>
+              )}
+              <div className="space-y-4">
+                <div>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-funky font-bold uppercase tracking-wider ${
+                      plan.featured
+                        ? 'bg-white/15 text-white border border-white/20'
+                        : 'bg-[var(--fb-primary-subtle)] text-[var(--fb-primary)] border border-[var(--fb-primary-border)]'
+                    }`}
+                  >
+                    {plan.segment}
+                  </span>
+                  <h3 className="text-xl font-funky font-extrabold mt-2.5">{plan.name}</h3>
                 </div>
-                <p className="text-white/85 text-xs sm:text-sm leading-relaxed mt-2 max-w-sm">{freeCore.blurb}</p>
-              </div>
-              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                {freeCore.items.map(item => {
-                  const ItemIcon = item.icon;
-                  return (
-                    <li key={item.text} className="flex items-center gap-2 text-[11px] sm:text-xs font-medium text-white/90 bg-white/10 rounded-lg px-2.5 py-2 border border-white/10">
-                      <ItemIcon className="w-3.5 h-3.5 text-[#C7D2FE] shrink-0" />
-                      {item.text}
+
+                <div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-4xl font-funky font-extrabold tracking-tight">{plan.priceMonthly}</span>
+                    <span className={`text-xs font-semibold ${plan.featured ? 'text-white/75' : muted}`}>/month</span>
+                  </div>
+                  <div className={`text-xs font-semibold mt-0.5 ${plan.featured ? 'text-amber-200' : 'text-[var(--fb-primary)]'}`}>
+                    {plan.priceAnnual} (annual billing)
+                  </div>
+                  <p className={`text-xs leading-relaxed mt-2 ${plan.featured ? 'text-white/85' : muted}`}>{plan.blurb}</p>
+                </div>
+
+                <ul className="space-y-2 pt-2 border-t border-current/10">
+                  {plan.items.map(item => (
+                    <li key={item} className={`flex items-center gap-2 text-xs font-medium ${plan.featured ? 'text-white/95' : ''}`}>
+                      <Check className={`w-3.5 h-3.5 shrink-0 ${plan.featured ? 'text-emerald-300' : 'text-emerald-600 dark:text-emerald-400'}`} />
+                      <span>{item}</span>
                     </li>
-                  );
-                })}
-              </ul>
+                  ))}
+                </ul>
+              </div>
+
               <button
                 type="button"
-                onClick={registerCenter}
-                className="inline-flex items-center justify-center gap-2 h-11 px-6 rounded-full text-sm font-bold bg-white text-[#4F46E5] cursor-pointer hover-lift hover:shadow-[0_12px_30px_rgba(0,0,0,0.25)] active:scale-[0.97]"
+                onClick={() => onOpenRegister?.(plan.id)}
+                className={`mt-6 w-full inline-flex items-center justify-center gap-2 h-11 px-5 rounded-full text-sm font-bold cursor-pointer transition-all active:scale-[0.98] ${
+                  plan.featured
+                    ? 'bg-white text-[#4F46E5] hover:shadow-[0_12px_30px_rgba(0,0,0,0.25)]'
+                    : 'bg-[var(--fb-primary)] text-white hover:bg-[var(--fb-primary-hover)]'
+                }`}
               >
-                <Sparkles className="w-4 h-4" />
-                {freeCore.cta}
+                <span>{plan.cta}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
-            </div>
-          </motion.div>
-
-          {/* Why-free explainer column */}
-          <div className="space-y-4">
-            <div className={`${card} rounded-2xl p-5 hover-lift`}>
-              <h3 className="font-funky font-extrabold text-sm flex items-center gap-2">
-                <span className="text-base" aria-hidden="true">💡</span> Why is the core free?
-              </h3>
-              <p className={`text-[12px] ${muted} leading-relaxed mt-1.5`}>
-                Attendance, invoices, portals and push run on standard cloud infra — cheap for us, so free for you. The software is the product we give away; the cloud is the meter.
-              </p>
-            </div>
-            <div className={`${card} rounded-2xl p-5 hover-lift`}>
-              <h3 className="font-funky font-extrabold text-sm flex items-center gap-2">
-                <span className="text-base" aria-hidden="true">🧾</span> What costs money?
-              </h3>
-              <p className={`text-[12px] ${muted} leading-relaxed mt-1.5`}>
-                Only the <strong className="text-[#1D1D1F] dark:text-white font-semibold">meters that genuinely cost us money</strong>: extra media storage, automated WhatsApp/SMS/email, hosted video, AI credits, a custom brand and a branded app. Your bill stays ₹0 until you choose one.
-              </p>
-            </div>
-            <div className="rounded-2xl p-5 bg-gradient-to-br from-[#E6F4EA] to-[#D6EDE0] dark:from-emerald-950/50 dark:to-emerald-900/30 border border-[#CEEAD6] dark:border-emerald-800/40 hover-lift">
-              <h3 className="font-funky font-extrabold text-sm text-[#188038] dark:text-[#30D158] flex items-center gap-2">
-                <span aria-hidden="true">🎁</span> The free forever bundle
-              </h3>
-              <div className="flex flex-wrap gap-1.5 mt-2">
-                {['150 students', '2 branches', 'Unlimited staff', '1 GB media', 'Push notifications', 'UPI invoicing'].map(tag => (
-                  <span key={tag} className="px-2 py-1 rounded-full bg-white/70 dark:bg-white/10 text-[10px] font-bold text-[#188038] dark:text-[#30D158] border border-[#CEEAD6] dark:border-emerald-800/40">{tag}</span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </Reveal>
+            </motion.div>
+          ))}
+        </RevealGroup>
 
         {/* Cloud Store — the meters */}
         <Reveal className="text-center space-y-2 pt-2">
@@ -1262,7 +1301,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* Fair-use trust strip */}
         <Reveal>
           <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-[#86868B]">
-            {['Switch meters on/off anytime', 'Prorated monthly billing', 'No card needed to start', 'Core keeps working if you skip a meter'].map(t => (
+            {['14-day free trial', 'Save up to 33% on annual plans', '₹0 gateway cut on Desk UPI', 'Switch add-ons on/off anytime'].map(t => (
               <span key={t} className="px-3 py-1 rounded-full bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] shadow-2xs transition-colors duration-150 hover:text-[var(--fb-primary)] hover:border-[var(--fb-primary-border)] cursor-default">{t}</span>
             ))}
           </div>
