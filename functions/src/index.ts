@@ -153,20 +153,62 @@ export const billingWebhook = onRequest(async (req, res) => {
   const verified = !!event && verifyRazorpaySignature(rawBody, signature, secret);
   const receivedAt = new Date().toISOString();
   const invoiceId = event ? event.notes.invoiceId : undefined;
+  const rawEventName =
+    parsed && typeof parsed === 'object' && typeof (parsed as { event?: unknown }).event === 'string'
+      ? (parsed as { event: string }).event
+      : 'unparseable';
+  const rawPaymentEntity =
+    parsed && typeof parsed === 'object'
+      ? (parsed as { payload?: { payment?: { entity?: { id?: unknown; notes?: Record<string, unknown>; error_description?: unknown } } } })
+          .payload?.payment?.entity
+      : undefined;
+  const rawNotes = rawPaymentEntity?.notes && typeof rawPaymentEntity.notes === 'object' ? rawPaymentEntity.notes : {};
+  const verifiedRaw = !!secret && verifyRazorpaySignature(rawBody, signature, secret);
 
   // Journal every delivery so reconciliation is auditable and re-runs are visible.
   try {
     await db.collection('webhookLog').add({
-      event: event?.event ?? 'unparseable',
-      paymentId: event?.paymentId ?? '',
+      event: event?.event ?? rawEventName,
+      paymentId: event?.paymentId ?? (typeof rawPaymentEntity?.id === 'string' ? rawPaymentEntity.id : ''),
       signature: signature ?? '',
-      verified,
-      notes: event?.notes ?? {},
+      verified: verified || verifiedRaw,
+      notes: event?.notes ?? rawNotes,
+      ...(typeof rawPaymentEntity?.error_description === 'string'
+        ? { errorDescription: rawPaymentEntity.error_description }
+        : {}),
       receivedAt
     });
   } catch {
     // A logging failure must never turn into a 500 — Razorpay retries on 5xx.
   }
+
+  if (!verified && !verifiedRaw) {
+    res.status(401).json({ received: true, verified: false });
+    return;
+  }
+
+  // Record explicit gateway failure on originating payment link without crediting any invoice.
+  if (verifiedRaw && !event && rawEventName === 'payment.failed' && typeof rawNotes.linkId === 'string') {
+    try {
+      await db.doc(`paymentLinks/${rawNotes.linkId}`).set(
+        {
+          status: 'failed',
+          failureReason:
+            typeof rawPaymentEntity?.error_description === 'string'
+              ? rawPaymentEntity.error_description
+              : 'Payment failed at gateway',
+          updatedAt: receivedAt
+        },
+        { merge: true }
+      );
+    } catch (error) {
+      console.error('G5 failed-link update error:', error);
+    }
+    res.status(200).json({ received: true, verified: true, event: rawEventName });
+    return;
+  }
+
+  let reconcileFailed = false;
 
   if (verified && event && invoiceId) {
     try {
@@ -198,7 +240,7 @@ export const billingWebhook = onRequest(async (req, res) => {
         }
       });
     } catch (error) {
-      // Logged above; still 200 — the payment link status makes retries cheap.
+      reconcileFailed = true;
       console.error('G5 reconcile failure:', error);
     }
   }
@@ -253,9 +295,17 @@ export const billingWebhook = onRequest(async (req, res) => {
           }
         });
       } catch (error) {
+        reconcileFailed = true;
         console.error('G5 sku grant failure:', error);
       }
     }
+  }
+
+  if (reconcileFailed) {
+    // Return 500 on transient transaction errors so Razorpay retries;
+    // idempotent paymentId checks prevent double-crediting.
+    res.status(500).json({ received: true, verified, error: 'reconcile_failed' });
+    return;
   }
 
   res.status(200).json({ received: true, verified });

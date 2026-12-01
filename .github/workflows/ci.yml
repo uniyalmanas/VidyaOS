@@ -28,3 +28,9 @@ jobs:
 
       - name: Production build
         run: npm run build
+
+      - name: Install Cloud Functions dependencies
+        run: npm --prefix functions ci
+
+      - name: Build Cloud Functions
+        run: npm --prefix functions run build
