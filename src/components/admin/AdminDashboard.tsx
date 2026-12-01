@@ -1814,22 +1814,22 @@ export const AdminDashboard: React.FC = () => {
           />
 
           {/* Focus strip: the two decisions an owner needs to make today */}
-          <section className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-            <div className="app-surface-muted flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <section className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+            <div className="rounded-xl border border-emerald-200/75 border-l-4 border-l-emerald-500 bg-emerald-50/55 dark:border-emerald-800/40 dark:border-l-emerald-400 dark:bg-emerald-950/20 shadow-sm flex flex-col gap-3 p-4.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--fb-status-success-bg)] text-[var(--fb-status-success)]">
-                  <Clock className="h-4 w-4" />
+                <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  <Clock className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold text-[var(--fb-text-primary)]">Attendance action</h3>
+                    <h3 className="text-[15.5px] font-bold text-[var(--fb-text-primary)]">Attendance action</h3>
                     <StatusChip
                       label={todayBatch ? 'Batch ready' : 'Setup needed'}
                       variant={todayBatch ? 'success' : 'warning'}
                       dot={false}
                     />
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">
+                  <p className="mt-0.5 truncate text-[13px] text-[var(--fb-text-secondary)]">
                     {todayBatch
                       ? `${todayBatch.name} · ${todayBatch.timeSlot} · ${todayBatch.studentIds.length} students`
                       : 'Create a batch to start tracking daily attendance.'}
@@ -1871,21 +1871,21 @@ export const AdminDashboard: React.FC = () => {
               </div>
             </div>
 
-            <div className="app-surface-muted flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="rounded-xl border border-rose-200/75 border-l-4 border-l-rose-500 bg-rose-50/55 dark:border-rose-800/40 dark:border-l-rose-400 dark:bg-rose-950/20 shadow-sm flex flex-col gap-3 p-4.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex min-w-0 items-start gap-3">
-                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                  <CreditCard className="h-4 w-4" />
+                <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-600 dark:text-rose-400">
+                  <CreditCard className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold text-[var(--fb-text-primary)]">Fee recovery</h3>
+                    <h3 className="text-[15.5px] font-bold text-[var(--fb-text-primary)]">Fee recovery</h3>
                     <StatusChip
                       label={`${pendingInvoices.length} pending`}
                       variant={pendingInvoices.length ? 'warning' : 'success'}
                       dot={false}
                     />
                   </div>
-                  <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">
+                  <p className="mt-0.5 truncate text-[13px] text-[var(--fb-text-secondary)]">
                     {topDueStudent && topDueInvoice
                       ? `${topDueStudent.name} · ₹${(((topDueInvoice.netAmount ?? 0) - (topDueInvoice.paidAmount ?? 0))).toLocaleString('en-IN')} due`
                       : students.length === 0
@@ -2760,30 +2760,30 @@ export const AdminDashboard: React.FC = () => {
       {currentModule === 'batches' && (
         <div className="space-y-4">
           {/* Batches KPI Summary */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
-              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Total Batches</div>
-              <div className="text-xl font-bold text-[#202124] dark:text-[#E8EAED] mt-0.5">{batches.length}</div>
-              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Active classrooms</div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+            <div className="p-4 rounded-xl border border-violet-200/75 border-t-4 border-t-violet-500 bg-violet-50/55 dark:border-violet-800/40 dark:border-t-violet-400 dark:bg-violet-950/20 shadow-sm">
+              <div className="text-[13px] font-semibold text-violet-700 dark:text-violet-300">Total Batches</div>
+              <div className="text-2xl font-extrabold text-[#0F172A] dark:text-[#E8EAED] mt-1">{batches.length}</div>
+              <div className="text-xs text-[#475569] dark:text-[#9AA0A6] mt-0.5">Active classrooms</div>
             </div>
-            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
-              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Total Enrolled</div>
-              <div className="text-xl font-bold text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] mt-0.5">
+            <div className="p-4 rounded-xl border border-sky-200/75 border-t-4 border-t-sky-500 bg-sky-50/55 dark:border-sky-800/40 dark:border-t-sky-400 dark:bg-sky-950/20 shadow-sm">
+              <div className="text-[13px] font-semibold text-sky-700 dark:text-sky-300">Total Enrolled</div>
+              <div className="text-2xl font-extrabold text-sky-700 dark:text-sky-300 mt-1">
                 {batchTotalEnrolled}
               </div>
-              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Allocated learners</div>
+              <div className="text-xs text-[#475569] dark:text-[#9AA0A6] mt-0.5">Allocated learners</div>
             </div>
-            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
-              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Total Capacity</div>
-              <div className="text-xl font-bold text-[#202124] dark:text-[#E8EAED] mt-0.5">{batchTotalCapacity}</div>
-              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Physical desk seats</div>
+            <div className="p-4 rounded-xl border border-indigo-200/75 border-t-4 border-t-indigo-500 bg-indigo-50/55 dark:border-indigo-800/40 dark:border-t-indigo-400 dark:bg-indigo-950/20 shadow-sm">
+              <div className="text-[13px] font-semibold text-indigo-700 dark:text-indigo-300">Total Capacity</div>
+              <div className="text-2xl font-extrabold text-[#0F172A] dark:text-[#E8EAED] mt-1">{batchTotalCapacity}</div>
+              <div className="text-xs text-[#475569] dark:text-[#9AA0A6] mt-0.5">Physical desk seats</div>
             </div>
-            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
-              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Center Occupancy</div>
-              <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+            <div className="p-4 rounded-xl border border-emerald-200/75 border-t-4 border-t-emerald-500 bg-emerald-50/55 dark:border-emerald-800/40 dark:border-t-emerald-400 dark:bg-emerald-950/20 shadow-sm">
+              <div className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-300">Center Occupancy</div>
+              <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
                 {batchTotalCapacity > 0 ? Math.round((batchTotalEnrolled / batchTotalCapacity) * 100) : 0}%
               </div>
-              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Utilization rate</div>
+              <div className="text-xs text-[#475569] dark:text-[#9AA0A6] mt-0.5">Utilization rate</div>
             </div>
           </div>
 
@@ -2884,31 +2884,40 @@ export const AdminDashboard: React.FC = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                  {filteredBatches.map(batch => {
+                  {filteredBatches.map((batch, batchIdx) => {
                     const faculty = teachers.find(t => t.id === batch.teacherId);
                     const enrolled = batch.studentIds?.length || 0;
                     const capacity = batch.capacity || 0;
                     const capacityPct = capacity > 0 ? Math.min(100, Math.round((enrolled / capacity) * 100)) : 0;
                     const seatsLeft = Math.max(0, capacity - enrolled);
                     const schedule = `${(batch.scheduleDays || []).join(', ') || '—'} · ${batch.timeSlot || 'TBD'}`;
+                    const batchAccentBorders = [
+                      'border-t-4 border-t-indigo-500 bg-indigo-50/30 dark:bg-indigo-950/15',
+                      'border-t-4 border-t-violet-500 bg-violet-50/30 dark:bg-violet-950/15',
+                      'border-t-4 border-t-sky-500 bg-sky-50/30 dark:bg-sky-950/15',
+                      'border-t-4 border-t-emerald-500 bg-emerald-50/30 dark:bg-emerald-950/15',
+                      'border-t-4 border-t-rose-500 bg-rose-50/30 dark:bg-rose-950/15',
+                      'border-t-4 border-t-teal-500 bg-teal-50/30 dark:bg-teal-950/15'
+                    ];
+                    const accentCls = batchAccentBorders[batchIdx % batchAccentBorders.length];
 
                     return (
-                      <article key={batch.id} className="app-surface flex h-full flex-col p-4 hover:border-[var(--fb-primary)]/40 transition-colors">
+                      <article key={batch.id} className={`app-surface flex h-full flex-col p-4.5 shadow-sm hover:shadow-md hover:border-[var(--fb-primary)]/40 transition-all ${accentCls}`}>
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-start gap-2.5 min-w-0">
                             <SubjectThumbnail subject={batch.subject} batchName={batch.name} size="sm" />
                             <div className="min-w-0">
-                              <h3 className="truncate text-sm font-semibold text-[var(--fb-text-primary)]" title={batch.name}>
+                              <h3 className="truncate text-[15.5px] font-bold text-[var(--fb-text-primary)]" title={batch.name}>
                                 {batch.name}
                               </h3>
-                              <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">{batch.subject}</p>
+                              <p className="mt-0.5 truncate text-[13px] font-medium text-[var(--fb-text-secondary)]">{batch.subject}</p>
                             </div>
                           </div>
                           <div className="flex-shrink-0 text-right">
-                            <div className="text-sm font-semibold tabular-nums text-[var(--fb-text-primary)]">
+                            <div className="text-[15.5px] font-bold tabular-nums text-[var(--fb-text-primary)]">
                               ₹{(batch.feeAmountMonthly ?? 0).toLocaleString('en-IN')}
                             </div>
-                            <div className="text-[10px] text-[var(--fb-text-muted)]">per month</div>
+                            <div className="text-[11px] text-[var(--fb-text-muted)]">per month</div>
                           </div>
                         </div>
 
@@ -3991,32 +4000,32 @@ export const AdminDashboard: React.FC = () => {
       {currentModule === 'teachers' && (
         <div className="space-y-4">
           {/* Faculty KPI Quick Strip */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
-              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Total Faculty</div>
-              <div className="text-xl font-bold text-[#202124] dark:text-[#E8EAED] mt-0.5">{teachers.length}</div>
-              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Teaching instructors</div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+            <div className="p-4 rounded-xl border border-indigo-200/75 border-t-4 border-t-indigo-500 bg-indigo-50/55 dark:border-indigo-800/40 dark:border-t-indigo-400 dark:bg-indigo-950/20 shadow-sm">
+              <div className="text-[13px] font-semibold text-indigo-700 dark:text-indigo-300">Total Faculty</div>
+              <div className="text-2xl font-extrabold text-[#0F172A] dark:text-[#E8EAED] mt-1">{teachers.length}</div>
+              <div className="text-xs text-[#475569] dark:text-[#9AA0A6] mt-0.5">Teaching instructors</div>
             </div>
-            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
-              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Subjects Taught</div>
-              <div className="text-xl font-bold text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] mt-0.5">
+            <div className="p-4 rounded-xl border border-sky-200/75 border-t-4 border-t-sky-500 bg-sky-50/55 dark:border-sky-800/40 dark:border-t-sky-400 dark:bg-sky-950/20 shadow-sm">
+              <div className="text-[13px] font-semibold text-sky-700 dark:text-sky-300">Subjects Taught</div>
+              <div className="text-2xl font-extrabold text-sky-700 dark:text-sky-300 mt-1">
                 {availableTeacherSubjects.length}
               </div>
-              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Distinct curriculums</div>
+              <div className="text-xs text-[#475569] dark:text-[#9AA0A6] mt-0.5">Distinct curriculums</div>
             </div>
-            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
-              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Batches Covered</div>
-              <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                {teacherAssignedBatchCount} <span className="text-xs font-normal text-[#5F6368] dark:text-[#9AA0A6]">/ {batches.length}</span>
+            <div className="p-4 rounded-xl border border-emerald-200/75 border-t-4 border-t-emerald-500 bg-emerald-50/55 dark:border-emerald-800/40 dark:border-t-emerald-400 dark:bg-emerald-950/20 shadow-sm">
+              <div className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-300">Batches Covered</div>
+              <div className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+                {teacherAssignedBatchCount} <span className="text-sm font-semibold text-[#475569] dark:text-[#9AA0A6]">/ {batches.length}</span>
               </div>
-              <div className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5">Batches with faculty</div>
+              <div className="text-xs text-[#475569] dark:text-[#9AA0A6] mt-0.5">Batches with faculty</div>
             </div>
-            <div className="p-3.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#1E1F20] shadow-sm">
-              <div className="text-[11px] font-medium text-[#5F6368] dark:text-[#9AA0A6]">Active Faculty</div>
-              <div className="text-xl font-bold text-[#202124] dark:text-[#E8EAED] mt-0.5">
+            <div className="p-4 rounded-xl border border-violet-200/75 border-t-4 border-t-violet-500 bg-violet-50/55 dark:border-violet-800/40 dark:border-t-violet-400 dark:bg-violet-950/20 shadow-sm">
+              <div className="text-[13px] font-semibold text-violet-700 dark:text-violet-300">Active Faculty</div>
+              <div className="text-2xl font-extrabold text-[#0F172A] dark:text-[#E8EAED] mt-1">
                 {teachers.filter(t => t.status !== 'on_leave').length}
               </div>
-              <div className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5">On duty & available</div>
+              <div className="text-xs font-medium text-emerald-600 dark:text-emerald-400 mt-0.5">On duty & available</div>
             </div>
           </div>
 
@@ -4124,16 +4133,24 @@ export const AdminDashboard: React.FC = () => {
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {filteredTeachers.map(t => {
+                    {filteredTeachers.map((t, teacherIdx) => {
                       const cleanPhone = t.phone ? t.phone.replace(/[^0-9]/g, '').slice(-10) : '';
                       const assignedBatches = (t.assignedBatchIds || [])
                         .map(bId => batches.find(b => b.id === bId))
                         .filter(Boolean) as Batch[];
+                      const teacherAccentBorders = [
+                        'border-t-4 border-t-violet-500 bg-violet-50/30 dark:bg-violet-950/15',
+                        'border-t-4 border-t-indigo-500 bg-indigo-50/30 dark:bg-indigo-950/15',
+                        'border-t-4 border-t-teal-500 bg-teal-50/30 dark:bg-teal-950/15',
+                        'border-t-4 border-t-sky-500 bg-sky-50/30 dark:bg-sky-950/15',
+                        'border-t-4 border-t-rose-500 bg-rose-50/30 dark:bg-rose-950/15'
+                      ];
+                      const teacherCardAccent = teacherAccentBorders[teacherIdx % teacherAccentBorders.length];
 
                       return (
                         <div
                           key={t.id}
-                          className="p-4 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] bg-[#F8F9FA] dark:bg-[#282A2C] space-y-3 text-xs flex flex-col justify-between hover:border-[var(--fb-primary)]/40 transition-colors"
+                          className={`p-4.5 rounded-xl border border-[#DADCE0] dark:border-[#3C4043] space-y-3 text-[13px] flex flex-col justify-between shadow-sm hover:shadow-md hover:border-[var(--fb-primary)]/40 transition-all ${teacherCardAccent}`}
                         >
                           <div className="space-y-3">
                             {/* Header: Avatar, Name, Qualification, UID */}
@@ -4141,23 +4158,23 @@ export const AdminDashboard: React.FC = () => {
                               <div className="flex items-center space-x-3">
                                 <StudentAvatar src={t.avatar} name={t.name} size="md" />
                                 <div>
-                                  <div className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED]">{t.name}</div>
-                                  <div className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">{t.qualification || 'Faculty Member'}</div>
+                                  <div className="font-bold text-[15px] text-[#0F172A] dark:text-[#E8EAED]">{t.name}</div>
+                                  <div className="text-xs font-medium text-[#475569] dark:text-[#9AA0A6]">{t.qualification || 'Faculty Member'}</div>
                                 </div>
                               </div>
                               <div className="flex flex-col items-end gap-1 flex-shrink-0">
-                                <span className="font-mono font-bold text-[10px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
+                                <span className="font-mono font-bold text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800 whitespace-nowrap">
                                   Faculty #{t.integerId || (filteredTeachers.indexOf(t) + 1)}
                                 </span>
-                                <span className="font-mono text-[9px] text-[var(--fb-primary)] dark:text-[var(--fb-primary-light)] bg-[var(--fb-primary)]/10 dark:bg-[var(--fb-primary)]/20 px-1.5 py-0.5 rounded border border-[var(--fb-primary)]/20 whitespace-nowrap">
+                                <span className="font-mono text-[10px] text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/50 px-2 py-0.5 rounded border border-indigo-200 dark:border-indigo-800 whitespace-nowrap">
                                   UID: {t.userId || t.id.slice(0, 8)}
                                 </span>
                               </div>
                             </div>
 
                             {/* Subjects Chips */}
-                            <div className="pt-2 border-t border-[#DADCE0]/60 dark:border-[#3C4043] space-y-1">
-                              <div className="text-[10px] uppercase font-bold tracking-wider text-[#5F6368] dark:text-[#9AA0A6]">
+                            <div className="pt-2 border-t border-[#DADCE0]/60 dark:border-[#3C4043] space-y-1.5">
+                              <div className="text-[11px] uppercase font-bold tracking-wider text-[#475569] dark:text-[#9AA0A6]">
                                 Subjects
                               </div>
                               <div className="flex flex-wrap gap-1">
