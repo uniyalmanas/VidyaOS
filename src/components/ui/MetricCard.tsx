@@ -58,14 +58,14 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   return (
     <Component
       onClick={onClick}
-      className={`group flex h-full flex-col rounded-[var(--ui-radius-card)] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] p-4 text-left transition-all duration-200 shadow-xs ${
+      className={`group flex h-full flex-col rounded-[var(--ui-radius-card)] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] p-3.5 text-left transition-all duration-200 shadow-xs ${
         onClick
           ? 'cursor-pointer hover:border-[var(--fb-primary-border)] hover:shadow-md hover:-translate-y-0.5'
           : ''
       } ${className}`}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="truncate text-xs font-semibold text-[var(--fb-text-secondary)]">{label}</span>
+        <span className="truncate text-[13px] font-semibold text-[var(--fb-text-secondary)]">{label}</span>
         {icon ? (
           <span
             className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105"
@@ -97,7 +97,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       </div>
 
       {(subtext || trend) && (
-        <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5 text-[11px] text-[var(--fb-text-secondary)]">
+        <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-[var(--fb-text-secondary)]">
           {trend && (
             <span
               className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${

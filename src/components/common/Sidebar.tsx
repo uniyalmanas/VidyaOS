@@ -265,11 +265,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ? (typeof window !== 'undefined' && window.innerWidth >= 768 ? `${isCollapsed ? COLLAPSED_WIDTH : sidebarWidth}px` : undefined)
             : '0px'
         }}
-        className={`flex flex-shrink-0 select-none flex-col border-r border-[var(--fb-border)] bg-[var(--fb-bg-surface)] relative ${
+        className={`flex flex-shrink-0 select-none flex-col border-r border-[var(--fb-border)] bg-[var(--fb-bg-surface)] ${
           isResizing ? 'transition-none select-none' : 'transition-[width,opacity] duration-300 ease-in-out'
         } ${
           isOpen
-            ? 'fixed inset-y-0 left-0 z-50 w-64 md:w-auto shadow-2xl flex md:relative md:shadow-none md:z-auto opacity-100'
+            ? 'fixed inset-y-0 left-0 z-50 w-64 md:w-auto shadow-2xl flex md:sticky md:top-[var(--ui-header-height)] md:self-start md:h-[calc(100vh-var(--ui-header-height))] md:shadow-none md:z-20 opacity-100'
             : 'w-0 opacity-0 pointer-events-none border-r-0 overflow-hidden'
         }`}
         aria-label="Application Navigation"
@@ -340,7 +340,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {/* Group Title */}
               <div className={`flex items-center justify-between px-3 py-1 ${isCollapsed ? 'md:hidden' : ''}`}>
                 <div className="flex items-center space-x-1.5">
-                  <span className="text-[10px] font-bold tracking-wider text-[#86868B] uppercase font-apple-text">
+                  <span className="text-[11px] font-bold tracking-wider text-[#64748B] dark:text-[#94A3B8] uppercase font-apple-text">
                     {group.title}
                   </span>
                 </div>
@@ -364,7 +364,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     transition={{ type: 'spring', stiffness: 500, damping: 30 }}
                     aria-label={item.label}
                     title={isCollapsed ? item.label : undefined}
-                    className={`w-full flex items-center transition-[color,background-color,box-shadow] duration-150 relative text-left group cursor-pointer rounded-xl text-xs px-3 py-2 space-x-3 ${
+                    className={`w-full flex items-center transition-[color,background-color,box-shadow] duration-150 relative text-left group cursor-pointer rounded-xl text-[13.5px] px-3 py-2 space-x-3 ${
                       isCollapsed ? 'md:justify-center md:px-2 md:py-2.5 md:space-x-0' : ''
                     } ${
                       isActive
@@ -383,14 +383,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     )}
 
                     <Icon
-                      className={`h-4 w-4 flex-shrink-0 transition-colors ${
+                      className={`h-[17px] w-[17px] flex-shrink-0 transition-colors ${
                         isActive
                           ? 'text-[var(--fb-primary)]'
                           : 'text-[var(--fb-text-muted)] group-hover:text-[var(--fb-text-primary)]'
                       }`}
                     />
 
-                    <span className={`flex-1 truncate tracking-tight text-xs font-apple-text ${isCollapsed ? 'md:hidden' : ''}`}>
+                    <span className={`flex-1 truncate tracking-tight text-[13.5px] font-apple-text ${isCollapsed ? 'md:hidden' : ''}`}>
                       {item.label}
                     </span>
 

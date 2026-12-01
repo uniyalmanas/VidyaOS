@@ -36,7 +36,7 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
       className={`overflow-hidden rounded-[var(--ui-radius-card)] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-[var(--fb-shadow-xs)] ${className}`}
     >
       {(title || action) && (
-        <header className="flex items-center justify-between gap-3 border-b border-[var(--fb-border-subtle)] px-4 py-3">
+        <header className="flex items-center justify-between gap-3 border-b border-[var(--fb-border-subtle)] px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {icon && (
               <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg bg-[var(--fb-bg-app)] text-[var(--fb-text-secondary)]">
@@ -45,12 +45,12 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
             )}
             <div className="min-w-0">
               {typeof title === 'string' ? (
-                <h3 className="truncate text-sm font-semibold font-display tracking-tight text-[var(--fb-text-primary)]">{title}</h3>
+                <h3 className="truncate text-[15px] font-semibold font-display tracking-tight text-[var(--fb-text-primary)]">{title}</h3>
               ) : (
                 title
               )}
               {subtitle && (
-                <p className="mt-0.5 truncate text-xs text-[var(--fb-text-secondary)]">{subtitle}</p>
+                <p className="mt-0.5 truncate text-[13px] text-[var(--fb-text-secondary)]">{subtitle}</p>
               )}
             </div>
           </div>
@@ -58,10 +58,10 @@ export const ConsoleCard: React.FC<ConsoleCardProps> = ({
         </header>
       )}
 
-      <div className={noPadding ? bodyClassName : `p-4 ${bodyClassName}`}>{children}</div>
+      <div className={noPadding ? bodyClassName : `p-3.5 ${bodyClassName}`}>{children}</div>
 
       {footer && (
-        <footer className="border-t border-[var(--fb-border-subtle)] bg-[var(--fb-bg-app)] px-4 py-2.5 text-xs text-[var(--fb-text-secondary)]">
+        <footer className="border-t border-[var(--fb-border-subtle)] bg-[var(--fb-bg-app)] px-4 py-2.5 text-[13px] text-[var(--fb-text-secondary)]">
           {footer}
         </footer>
       )}

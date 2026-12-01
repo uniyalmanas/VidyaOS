@@ -112,11 +112,11 @@ export function DataTable<T>({
 
       <div className="custom-scrollbar max-h-[72vh] overflow-auto">
         <table
-          className="w-full border-collapse text-left text-xs"
+          className="w-full border-collapse text-left text-[13.5px]"
           style={{ minWidth: minWidth as React.CSSProperties['minWidth'] }}
         >
           <thead
-            className={`select-none text-[11px] font-semibold uppercase tracking-wide text-[var(--fb-text-secondary)] ${
+            className={`select-none text-xs font-semibold uppercase tracking-wide text-[var(--fb-text-secondary)] ${
               stickyHeader ? 'sticky top-0 z-10' : ''
             }`}
           >
@@ -197,7 +197,7 @@ export function DataTable<T>({
                   {columns.map((col) => {
                     const val = (row as Record<string, unknown>)[col.key];
                     return (
-                      <td key={col.key} className={`px-4 py-3 align-middle ${alignClass(col.align)}`}>
+                      <td key={col.key} className={`px-3.5 py-2.5 align-middle ${alignClass(col.align)}`}>
                         {col.render ? col.render(row, idx) : val !== undefined ? String(val) : '—'}
                       </td>
                     );

@@ -471,7 +471,7 @@ const MainView: React.FC = () => {
   }
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-hidden bg-[var(--fb-bg-app)] text-[var(--fb-text-primary)] font-apple-text transition-colors duration-200">
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-[var(--fb-bg-app)] text-[var(--fb-text-primary)] font-apple-text transition-colors duration-200">
       <Header
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
@@ -480,7 +480,7 @@ const MainView: React.FC = () => {
       />
 
       {/* Main role-based protected view */}
-      <div className="flex-1 flex overflow-hidden relative">
+      <div className="flex-1 flex overflow-x-clip relative">
         {/* Responsive Dashboard Sidebar (Rendered on all /admin routes for Center Admin, Staff, and Platform Owners) */}
         {(currentUser.role === 'CENTER_ADMIN' || currentUser.role === 'STAFF' || (currentUser.role === 'PLATFORM_OWNER' && normalizedPath.startsWith('/admin'))) && (
           <Sidebar

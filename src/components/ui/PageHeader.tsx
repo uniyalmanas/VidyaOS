@@ -32,11 +32,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     onBack || (breadcrumbs && breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2]?.onClick : undefined);
 
   return (
-    <div className={`space-y-2.5 border-b border-[var(--fb-border)] pb-4 ${className}`}>
+    <div className={`space-y-2 border-b border-[var(--fb-border)] pb-3 ${className}`}>
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav
           aria-label="Breadcrumb"
-          className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap text-[11px] text-[var(--fb-text-secondary)]"
+          className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap text-xs text-[var(--fb-text-secondary)]"
         >
           {breadcrumbs.map((item, idx) => {
             const isLast = idx === breadcrumbs.length - 1;

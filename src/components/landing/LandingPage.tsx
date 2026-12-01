@@ -736,12 +736,51 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </div>
 
       {/* Hero brand illustration — the VidyaOS learning constellation */}
-      <section className="relative -mt-6 sm:-mt-12 pb-6 sm:pb-10 max-w-4xl mx-auto px-4 lg:px-8">
+      <section className="relative -mt-6 sm:-mt-12 pb-6 sm:pb-10 max-w-5xl mx-auto px-4 lg:px-8 space-y-6">
         <Reveal variant="scale">
           <div className="relative rounded-[32px] border border-black/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-[#1C1C1E]/60 backdrop-blur-xl p-3 sm:p-6 shadow-[0_24px_70px_-24px_rgba(79,70,229,0.35)]">
             <HeroIllustration />
           </div>
         </Reveal>
+
+        {/* Authentic Classroom & Coaching Photography Strip */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {[
+            {
+              src: 'https://images.unsplash.com/photo-1577896851231-70ef18881754?auto=format&fit=crop&w=700&q=80',
+              title: 'Classroom Mentoring',
+              subtitle: 'Batch attendance & live engagement'
+            },
+            {
+              src: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=700&q=80',
+              title: 'Collaborative Study',
+              subtitle: 'Doubt sessions & test analytics'
+            },
+            {
+              src: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=700&q=80',
+              title: 'Exam Readiness',
+              subtitle: 'Board & competitive test tracking'
+            }
+          ].map((photo) => (
+            <div
+              key={photo.title}
+              className="group relative h-44 rounded-2xl overflow-hidden border border-black/[0.08] dark:border-white/[0.1] bg-slate-100 dark:bg-slate-800 shadow-sm"
+            >
+              <img
+                src={photo.src}
+                alt={photo.title}
+                loading="lazy"
+                className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
+              <div className="absolute bottom-3 left-3.5 right-3.5">
+                <div className="text-sm font-bold text-white">{photo.title}</div>
+                <div className="text-xs text-slate-200">{photo.subtitle}</div>
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
 
       {/* Features */}

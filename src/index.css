@@ -48,15 +48,15 @@
     --fb-text-inverse: #FFFFFF;
 
     /* Shared layout + component scale */
-    --ui-header-height: 64px;
+    --ui-header-height: 60px;
     --ui-sidebar-width: 248px;
-    --ui-page-padding: 24px;
-    --ui-section-gap: 20px;
-    --ui-card-padding: 16px;
+    --ui-page-padding: 16px;
+    --ui-section-gap: 14px;
+    --ui-card-padding: 14px;
     --ui-radius-card: 14px;
     --ui-radius-control: 10px;
     --ui-control-height: 40px;
-    --ui-row-height: 64px;
+    --ui-row-height: 60px;
 
     /* Semantic Status */
     --fb-status-success: #10B981;
@@ -90,6 +90,7 @@
   }
 
   html {
+    font-size: 16px;
     background: var(--fb-bg-app);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -102,7 +103,9 @@
     background: var(--fb-bg-app);
     color: var(--fb-text-primary);
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-    letter-spacing: -0.015em;
+    font-size: 14.5px;
+    line-height: 1.55;
+    letter-spacing: -0.01em;
     -webkit-tap-highlight-color: transparent;
     padding-bottom: max(16px, env(safe-area-inset-bottom));
   }

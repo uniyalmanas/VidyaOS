@@ -1659,7 +1659,7 @@ export const AdminDashboard: React.FC = () => {
   );
 
   return (
-    <div className="mx-auto max-w-[1680px] space-y-5 p-4 sm:p-6 lg:p-8">
+    <div className="mx-auto max-w-[1680px] space-y-3.5 p-3 sm:p-4 lg:p-5">
       {/* Page header */}
       <PageHeader
         breadcrumbs={
@@ -1768,7 +1768,7 @@ export const AdminDashboard: React.FC = () => {
       >
       {/* 2. OVERVIEW MODULE */}
       {currentModule === 'overview' && (
-        <div className="space-y-5">
+        <div className="space-y-3.5">
           {/* Institute Mission Control Photographic Briefing Banner */}
           <OverviewWelcomeBanner
             currentOrg={currentOrg}
@@ -1970,9 +1970,9 @@ export const AdminDashboard: React.FC = () => {
           <OverviewInsights onNavigate={setCurrentModule} />
 
           {/* Two-Column Information Dense Layout */}
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-12">
             {/* Left 7 Cols: Today's Schedule & Attendance Consistency */}
-            <div className="space-y-5 lg:col-span-7">
+            <div className="space-y-3.5 lg:col-span-7">
               {/* Today's Schedule */}
               <ConsoleCard
                 title="Today's Schedule"
@@ -2005,19 +2005,19 @@ export const AdminDashboard: React.FC = () => {
                     {batches.slice(0, 4).map(b => {
                       const faculty = teachers.find(t => t.id === b.teacherId);
                       return (
-                        <div key={b.id} className="py-3 flex items-center justify-between text-xs gap-3">
+                        <div key={b.id} className="py-2.5 flex items-center justify-between text-[13px] gap-3">
                           <div className="flex items-center space-x-3 min-w-0">
                             <SubjectThumbnail subject={b.subject} batchName={b.name} size="sm" />
                             <div className="truncate">
                               <div className="flex items-center gap-2">
-                                <span className="px-1.5 py-0.5 rounded bg-amber-500/10 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/20 font-mono font-semibold text-[10px] whitespace-nowrap">
+                                <span className="px-1.5 py-0.5 rounded bg-amber-500/10 dark:bg-amber-500/15 text-amber-800 dark:text-amber-200 border border-amber-500/20 font-mono font-semibold text-[11px] whitespace-nowrap">
                                   {b.timeSlot.split(' - ')[0] || '5:00 PM'}
                                 </span>
                                 <span className="font-semibold text-sm text-[#202124] dark:text-[#E8EAED] truncate">
                                   {b.name}
                                 </span>
                               </div>
-                              <div className="text-[12px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5 truncate">
+                              <div className="text-[13px] text-[#5F6368] dark:text-[#9AA0A6] mt-0.5 truncate">
                                 {b.subject} · {b.classGrade} · {b.classroom} · {faculty?.name || 'Faculty'}
                               </div>
                             </div>
