@@ -41,7 +41,8 @@ gcloud firestore export gs://vidyut-firestore-backups/manual-$(date +%Y%m%d-%H%M
 
 ## 2. Production Security, Auth & Rules Verification
 
-### Deploy Rules & Indexes
+### Deploy Rules, Storage & Indexes
+Enable **Firebase Cloud Storage** in the Firebase Console (`vidyut-2bcb6`, required on Blaze for Study Notes, VidyaChat attachments, and profile avatar uploads via `uploadFileToStorage`), then deploy rules and indexes:
 ```bash
 npx firebase-tools deploy --only firestore:rules,firestore:indexes,storage --project vidyut-2bcb6
 ```
