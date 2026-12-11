@@ -1,0 +1,14 @@
+node_modules
+functions/node_modules
+.git
+.firebase
+.antigravity
+dist
+server.bundle.mjs
+graphify-out
+*.log
+.env
+.env.*
+!.env.example
+rules-out.txt
+services
