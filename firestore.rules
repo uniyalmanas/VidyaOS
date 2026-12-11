@@ -143,9 +143,19 @@ service cloud.firestore {
          (!('linkedStudentIds' in resource.data) ||
           request.resource.data.linkedStudentIds == resource.data.linkedStudentIds)) ||
         (isCenterAdmin() && hasUserDoc() &&
+         getUserOrgId() is string && getUserOrgId() != '' &&
          resource.data.orgId == getUserOrgId() &&
-         request.resource.data.orgId == resource.data.orgId &&
-         request.resource.data.role in ['CENTER_ADMIN', 'STAFF', 'TEACHER', 'STUDENT', 'PARENT'])
+         (
+           (request.resource.data.orgId == resource.data.orgId &&
+            request.resource.data.role in ['CENTER_ADMIN', 'STAFF', 'TEACHER', 'STUDENT', 'PARENT']) ||
+           (request.resource.data.orgId == '' &&
+            request.resource.data.status == 'vacated' &&
+            request.resource.data.role == resource.data.role &&
+            resource.data.role in ['STAFF', 'TEACHER', 'STUDENT', 'PARENT'] &&
+            (!('vacatedAt' in request.resource.data) ||
+              (request.resource.data.vacatedAt is string && request.resource.data.vacatedAt.size() <= 64)) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'vacatedAt', 'orgId']))
+         ))
       );
 
       // Only Platform Owner can permanently delete user records
@@ -391,8 +401,17 @@ service cloud.firestore {
     match /teachers/{teacherId} {
       allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
 
-      allow create, update, delete: if isSignedIn() && 
-        isTenantMember(request.resource.data.orgId != null ? request.resource.data.orgId : resource.data.orgId) && 
+      allow create: if isSignedIn() &&
+        isTenantMember(request.resource.data.orgId) &&
+        (isCenterAdmin() || isPlatformOwner());
+
+      allow update: if isSignedIn() &&
+        isTenantMember(resource.data.orgId) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        (isCenterAdmin() || isPlatformOwner());
+
+      allow delete: if isSignedIn() &&
+        isTenantMember(resource.data.orgId) &&
         (isCenterAdmin() || isPlatformOwner());
     }
 
@@ -549,9 +568,18 @@ service cloud.firestore {
     match /exams/{examId} {
       allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
 
-      allow create, update, delete: if isSignedIn() && 
+      allow create: if isSignedIn() &&
         isCenterInstructorOrAdmin(request.resource.data.orgId) &&
         isTenantMember(request.resource.data.orgId);
+
+      allow update: if isSignedIn() &&
+        isCenterInstructorOrAdmin(resource.data.orgId) &&
+        isTenantMember(resource.data.orgId) &&
+        request.resource.data.orgId == resource.data.orgId;
+
+      allow delete: if isSignedIn() &&
+        isCenterInstructorOrAdmin(resource.data.orgId) &&
+        isTenantMember(resource.data.orgId);
     }
 
     // ------------------------------------------------------------------------
@@ -562,9 +590,15 @@ service cloud.firestore {
       allow read: if canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, true);
 
       // Only teachers and center admins within tenant can create, update, delete graded results
-      allow create, update, delete: if isSignedIn() && (
-        isCenterInstructorOrAdmin(request.resource.data.orgId != null ? request.resource.data.orgId : resource.data.orgId)
-      );
+      allow create: if isSignedIn() &&
+        isCenterInstructorOrAdmin(request.resource.data.orgId);
+
+      allow update: if isSignedIn() &&
+        isCenterInstructorOrAdmin(resource.data.orgId) &&
+        request.resource.data.orgId == resource.data.orgId;
+
+      allow delete: if isSignedIn() &&
+        isCenterInstructorOrAdmin(resource.data.orgId);
     }
 
     // ------------------------------------------------------------------------
@@ -872,8 +906,15 @@ service cloud.firestore {
     match /announcements/{announcementId} {
       allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
 
-      allow create, update, delete: if isSignedIn() && 
+      allow create: if isSignedIn() &&
         isCenterStaffOrAdmin(request.resource.data.orgId);
+
+      allow update: if isSignedIn() &&
+        isCenterStaffOrAdmin(resource.data.orgId) &&
+        request.resource.data.orgId == resource.data.orgId;
+
+      allow delete: if isSignedIn() &&
+        isCenterStaffOrAdmin(resource.data.orgId);
     }
 
     // ------------------------------------------------------------------------
@@ -929,8 +970,15 @@ service cloud.firestore {
     match /studyMaterials/{matId} {
       allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
 
-      allow create, update, delete: if isSignedIn() && 
+      allow create: if isSignedIn() &&
         isCenterInstructorOrAdmin(request.resource.data.orgId);
+
+      allow update: if isSignedIn() &&
+        isCenterInstructorOrAdmin(resource.data.orgId) &&
+        request.resource.data.orgId == resource.data.orgId;
+
+      allow delete: if isSignedIn() &&
+        isCenterInstructorOrAdmin(resource.data.orgId);
     }
 
     // ------------------------------------------------------------------------
