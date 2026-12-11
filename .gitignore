@@ -11,3 +11,5 @@ coverage/
 .firebase/
 graphify-out/
 rules-out.txt
+
+.vercel

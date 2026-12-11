@@ -636,39 +636,51 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </nav>
 
       {/* Hero */}
-      <section className="w-full bg-[#F6F3EC] dark:bg-[#1A1A1C]">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:px-8 lg:py-20">
+      <section className="relative w-full overflow-hidden bg-gradient-to-br from-[#F6F3EC] via-[#EEF2FF]/70 to-[#FEF3C7]/45 dark:from-[#121318] dark:via-[#161822] dark:to-[#1C1612]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 -left-24 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(79,70,229,0.16),transparent_68%)] blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 right-0 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(245,158,11,0.16),transparent_68%)] blur-3xl"
+        />
+        <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:px-8 lg:py-20">
           <div>
-            <p className="mb-4 text-xs font-bold uppercase tracking-[0.16em] text-[var(--fb-primary)]">
+            <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-500/15 dark:text-indigo-300">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
               For coaching institutes and their learners
             </p>
             <h1 className="max-w-3xl text-4xl font-bold leading-tight tracking-tight text-[#202124] dark:text-[#F5F5F7] sm:text-5xl lg:text-6xl">
-              Better-run coaching. A clearer learner experience.
+              <span className="bg-gradient-to-r from-[#1D4ED8] via-[#6D28D9] to-[#EA580C] dark:from-[#60A5FA] dark:via-[#A78BFA] dark:to-[#FBBF24] bg-clip-text text-transparent">
+                Better-run coaching.
+              </span>{' '}
+              A clearer learner experience.
             </h1>
-            <p className="mt-5 max-w-2xl text-base leading-7 text-[#5F6368] dark:text-[#B8B8BD] sm:text-lg">
+            <p className="mt-5 max-w-2xl text-base leading-7 text-[#4B5563] dark:text-[#C4C7CE] sm:text-lg">
               VidyaOS helps coaching teams manage everyday institute work and gives learners a place to follow classes, homework, tests, results and study materials shared by their institute.
             </p>
 
             <div id="audience-paths" className="mt-7 grid gap-3 sm:grid-cols-2">
-              <a href="/for-institutes" className="group rounded-xl border border-black/10 bg-white p-4 transition hover:border-[var(--fb-primary)] dark:border-white/10 dark:bg-[#222326]">
-                <span className="text-xs font-bold uppercase tracking-wider text-[var(--fb-primary)]">For institutes</span>
-                <span className="mt-2 flex items-center justify-between gap-3 text-base font-bold text-[#202124] dark:text-white">
+              <a href="/for-institutes" className="group rounded-xl border border-blue-500/20 bg-gradient-to-br from-white to-blue-50/70 p-4 transition hover:border-blue-500/50 hover:shadow-md dark:border-blue-400/20 dark:from-[#222326] dark:to-blue-950/25">
+                <span className="text-xs font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">For institutes</span>
+                <span className="mt-2 flex items-center justify-between gap-3 text-base font-bold text-[#202124] dark:text-white group-hover:text-blue-700 dark:group-hover:text-blue-300 transition-colors">
                   Manage your coaching
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  <ArrowRight className="h-4 w-4 text-blue-600 dark:text-blue-400 transition-transform group-hover:translate-x-1" />
                 </span>
                 <span className="mt-1 block text-sm leading-5 text-[#5F6368] dark:text-[#B8B8BD]">Batches, attendance, fees and exam papers.</span>
               </a>
-              <a href="/for-learners" className="group rounded-xl border border-black/10 bg-white p-4 transition hover:border-[var(--fb-primary)] dark:border-white/10 dark:bg-[#222326]">
-                <span className="text-xs font-bold uppercase tracking-wider text-[var(--fb-primary)]">For learners</span>
-                <span className="mt-2 flex items-center justify-between gap-3 text-base font-bold text-[#202124] dark:text-white">
+              <a href="/for-learners" className="group rounded-xl border border-emerald-500/20 bg-gradient-to-br from-white to-emerald-50/70 p-4 transition hover:border-emerald-500/50 hover:shadow-md dark:border-emerald-400/20 dark:from-[#222326] dark:to-emerald-950/25">
+                <span className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">For learners</span>
+                <span className="mt-2 flex items-center justify-between gap-3 text-base font-bold text-[#202124] dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-300 transition-colors">
                   Stay on top of class
-                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                  <ArrowRight className="h-4 w-4 text-emerald-600 dark:text-emerald-400 transition-transform group-hover:translate-x-1" />
                 </span>
                 <span className="mt-1 block text-sm leading-5 text-[#5F6368] dark:text-[#B8B8BD]">Schedules, homework, institute tests and results.</span>
               </a>
             </div>
-            <a href="/exam-paper-studio" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[var(--fb-primary)] hover:underline">
-              Explore Exam Paper Studio <ArrowRight className="h-4 w-4" />
+            <a href="/exam-paper-studio" className="mt-5 inline-flex items-center gap-2 text-sm font-bold bg-gradient-to-r from-violet-600 to-amber-600 dark:from-violet-400 dark:to-amber-400 bg-clip-text text-transparent hover:underline">
+              Explore Exam Paper Studio <ArrowRight className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             </a>
           </div>
 
@@ -689,19 +701,26 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section id="exam-paper-studio" className="scroll-mt-24 py-12 sm:py-16 bg-white dark:bg-[#1C1C1E] border-y border-black/[0.08] dark:border-white/[0.08]">
         <div className="max-w-6xl mx-auto px-4 lg:px-8 grid lg:grid-cols-[0.85fr_1.15fr] gap-8 lg:gap-12 items-center">
           <Reveal className="space-y-4">
-            <p className={sectionTitle}>Test Studio · For in-house and competitive exams</p>
-            <h2 className={`${heading} font-funky`}>Build a paper around your institute’s format.</h2>
+            <p className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+              Test Studio · For in-house and competitive exams
+            </p>
+            <h2 className={`${heading} font-funky`}>
+              Build a paper around{' '}
+              <span className="bg-gradient-to-r from-violet-600 via-fuchsia-600 to-amber-500 dark:from-violet-400 dark:via-fuchsia-400 dark:to-amber-300 bg-clip-text text-transparent">
+                your institute’s format.
+              </span>
+            </h2>
             <p className={`text-[13px] sm:text-sm ${muted} leading-relaxed`}>
               Start with an AI-analyzed reference paper, review its sections and marks, then prepare a branded paper for offline use. Keep the final format and questions under staff control.
             </p>
             <button
               type="button"
               onClick={onOpenPaperStudio}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--fb-primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--fb-primary-hover)] transition-colors"
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#2563EB] to-[#6D28D9] px-5 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 hover:opacity-95 transition-opacity cursor-pointer"
             >
               Open Test Studio <ArrowRight className="w-4 h-4" />
             </button>
-            <a href="/exam-paper-studio" className="ml-3 inline-flex items-center gap-1 text-sm font-semibold text-[var(--fb-primary)] hover:underline">
+            <a href="/exam-paper-studio" className="ml-3 inline-flex items-center gap-1 text-sm font-semibold text-violet-600 dark:text-violet-400 hover:underline">
               See the full workflow <ArrowRight className="h-4 w-4" />
             </a>
           </Reveal>
@@ -710,16 +729,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             {[
               {
                 icon: Sparkles,
+                tint: 'bg-violet-500/12 text-violet-600 dark:text-violet-300',
+                titleColor: 'text-violet-700 dark:text-violet-300',
                 title: 'Analyze a reference',
                 text: 'Draft a reusable blueprint from an institute or exam paper, then review it before use.'
               },
               {
                 icon: BookOpen,
+                tint: 'bg-sky-500/12 text-sky-600 dark:text-sky-300',
+                titleColor: 'text-sky-700 dark:text-sky-300',
                 title: 'Prepare bilingual papers',
                 text: 'Build Hindi and English question content within the approved paper structure.'
               },
               {
                 icon: DownloadCloud,
+                tint: 'bg-amber-500/12 text-amber-600 dark:text-amber-300',
+                titleColor: 'text-amber-700 dark:text-amber-300',
                 title: 'Revise and export',
                 text: 'Give targeted question feedback, review the proposed edits, and export PDF or Word.'
               }
@@ -727,10 +752,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               const Icon = item.icon;
               return (
                 <motion.article key={item.title} variants={fadeUp} className={`${card} rounded-2xl p-4 sm:p-5 space-y-3`}>
-                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--fb-primary-subtle)] text-[var(--fb-primary)]">
+                  <span className={`inline-flex h-9 w-9 items-center justify-center rounded-xl ${item.tint}`}>
                     <Icon className="w-4 h-4" />
                   </span>
-                  <h3 className="text-sm font-bold">{item.title}</h3>
+                  <h3 className={`text-sm font-bold ${item.titleColor}`}>{item.title}</h3>
                   <p className={`text-xs ${muted} leading-relaxed`}>{item.text}</p>
                 </motion.article>
               );
@@ -742,8 +767,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* Features */}
       <section id="features" className="scroll-mt-24 py-12 sm:py-20 max-w-7xl mx-auto px-4 lg:px-8 space-y-10 sm:space-y-12">
         <Reveal className="text-center max-w-2xl mx-auto space-y-2">
-          <h2 className={sectionTitle}>Institute operations</h2>
-          <p className={`${heading} font-funky`}>The work behind every class, in one place.</p>
+          <h2 className="inline-flex items-center rounded-full bg-blue-500/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+            Institute operations
+          </h2>
+          <p className={`${heading} font-funky`}>
+            The work behind every class,{' '}
+            <span className="bg-gradient-to-r from-[#0284C7] via-[#4F46E5] to-[#059669] dark:from-[#38BDF8] dark:via-[#818CF8] dark:to-[#34D399] bg-clip-text text-transparent">
+              in one place.
+            </span>
+          </p>
           <p className={`text-[13px] sm:text-sm ${muted}`}>
             Built for how Indian coaching actually runs — cash/UPI reconciliations, multi-branch batches, instant parent communication.
           </p>
@@ -785,8 +817,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section id="how-it-works" className="scroll-mt-24 py-12 sm:py-16 bg-white dark:bg-[#1C1C1E] border-y border-black/[0.08] dark:border-white/[0.08] transition-colors">
         <div className="max-w-6xl mx-auto px-4 lg:px-8 space-y-8 sm:space-y-10">
           <Reveal className="text-center max-w-2xl mx-auto space-y-2">
-            <h2 className={sectionTitle}>From admission to receipt</h2>
-            <p className={`${heading} font-funky`}>How a Day on VidyaOS Flows</p>
+            <h2 className="inline-flex items-center rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+              From admission to receipt
+            </h2>
+            <p className={`${heading} font-funky`}>
+              How a Day on{' '}
+              <span className="bg-gradient-to-r from-emerald-600 via-teal-600 to-blue-600 dark:from-emerald-400 dark:via-teal-300 dark:to-sky-400 bg-clip-text text-transparent">
+                VidyaOS Flows
+              </span>
+            </p>
             <p className={`text-[13px] sm:text-sm ${muted}`}>
               Five connected steps replace paper registers, spreadsheets and chasing fee calls — inside one tenant-isolated workspace.
             </p>
@@ -801,8 +840,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section id="console-demo" className={`scroll-mt-24 py-12 sm:py-16 bg-white dark:bg-[#1C1C1E] border-y border-black/[0.08] dark:border-white/[0.08] transition-colors`}>
         <div id="interactive-demo" className="scroll-mt-24 max-w-6xl mx-auto px-4 lg:px-8 space-y-6 sm:space-y-8">
           <Reveal className="text-center max-w-2xl mx-auto space-y-2">
-            <h2 className={sectionTitle}>Role-Based Console Experience</h2>
-            <p className={`${heading} font-funky`}>See the work by role</p>
+            <h2 className="inline-flex items-center rounded-full bg-amber-500/12 px-3 py-1 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+              Role-Based Console Experience
+            </h2>
+            <p className={`${heading} font-funky`}>
+              See the work{' '}
+              <span className="bg-gradient-to-r from-amber-600 via-orange-600 to-rose-600 dark:from-amber-300 dark:via-orange-400 dark:to-rose-400 bg-clip-text text-transparent">
+                by role
+              </span>
+            </p>
             <p className={`text-[13px] sm:text-sm ${muted}`}>
               Preview how institute staff, teachers, parents and learners use their workspaces.
             </p>

@@ -51,16 +51,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenRegister }) => {
       {/* Main Dual-Column Grid */}
       <div className="flex-1 min-h-0 min-w-0 grid grid-cols-1 lg:grid-cols-12 max-w-7xl mx-auto w-full">
         {/* Left Side: Product Showcase (Visible on lg+) */}
-        <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-center gap-4 min-h-0 h-full p-5 xl:p-7 bg-white/60 dark:bg-[#101113]/70 border-r border-[#DADCE0] dark:border-[#3C4043]/60 relative overflow-hidden backdrop-blur-sm">
-          <div className="absolute inset-x-10 top-0 h-40 bg-[radial-gradient(circle_at_top,_rgba(120,120,128,0.1),_transparent_70%)] pointer-events-none"></div>
+        <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between gap-4 min-h-0 h-full p-6 xl:p-8 bg-white/60 dark:bg-[#101113]/70 border-r border-[#DADCE0] dark:border-[#3C4043]/60 relative overflow-hidden backdrop-blur-sm">
+          <div className="absolute inset-x-10 top-0 h-44 bg-[radial-gradient(circle_at_top,_rgba(37,99,235,0.08),_transparent_70%)] pointer-events-none"></div>
           {/* Soft saffron orb (decorative, very low contrast so text stays readable) */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -bottom-32 -left-24 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(234,88,12,0.10),transparent_65%)] blur-3xl animate-float"
+            className="pointer-events-none absolute -bottom-32 -left-24 h-80 w-80 rounded-full bg-[radial-gradient(circle,rgba(234,88,12,0.12),transparent_65%)] blur-3xl animate-float"
           ></div>
 
           {/* Top Brand & Back Button */}
-          <div className="space-y-2 relative z-10">
+          <div className="space-y-3 relative z-10 shrink-0">
             <Reveal variant="fade" delay={0.03}>
               <button
                 onClick={() => navigate('/')}
@@ -73,78 +73,78 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenRegister }) => {
 
             <div>
               <Reveal variant="up" delay={0.06}>
-                <VidyaLogo size="md" badgeText="INSTITUTE OS" />
+                <VidyaLogo size="lg" badgeText="INSTITUTE OS" />
               </Reveal>
               <Reveal variant="up-lg" delay={0.12}>
-                <h1 className="text-xl xl:text-2xl font-extrabold font-google-sans text-slate-900 dark:text-white mt-2 leading-tight tracking-[-0.04em]">
-                  Operating System for <br />
-                  <span className="text-[#1D1D1F] dark:text-[#F5F5F7]">
-                    Coaching, JEE/NEET & Govt Exam Institutes
+                <h1 className="text-2xl xl:text-[28px] font-extrabold font-google-sans text-slate-900 dark:text-white mt-3 leading-[1.15] tracking-[-0.03em]">
+                  Operating System for{' '}
+                  <span className="bg-gradient-to-r from-[#1A73E8] via-[#4F46E5] to-[#E65100] dark:from-[#60A5FA] dark:via-[#818CF8] dark:to-[#FBBF24] bg-clip-text text-transparent">
+                    Coaching, JEE/NEET &amp; Govt Exam Institutes
                   </span>
                 </h1>
               </Reveal>
               <Reveal variant="up" delay={0.2}>
-                <p className="text-[11px] xl:text-xs text-slate-600 dark:text-[#9AA0A6] mt-1 max-w-lg leading-relaxed">
+                <p className="text-xs xl:text-sm text-slate-600 dark:text-[#9AA0A6] mt-2 max-w-xl leading-relaxed">
                   Empowering Indian coaching institutes with a calmer, faster, and more reliable daily workflow for admin, faculty, students, and parents.
                 </p>
               </Reveal>
             </div>
           </div>
 
-          {/* Middle Value Bullets */}
-          <div className="grid grid-cols-3 gap-2 my-2 relative z-10 shrink-0">
-            <Reveal variant="up" delay={0.24}>
-              <div className="h-full flex flex-col gap-1 p-2.5 rounded-xl bg-white/85 dark:bg-[#1E1F20]/85 backdrop-blur-sm border border-[#DADCE0] dark:border-[#3C4043] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-                <div className="w-6 h-6 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
-                  <CreditCard className="w-3.5 h-3.5" />
-                </div>
-                <h4 className="text-[11px] font-bold text-slate-900 dark:text-white leading-tight">0% Commission UPI Counter</h4>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">Direct UPI to your bank account.</p>
-              </div>
-            </Reveal>
-
-            <Reveal variant="up" delay={0.29}>
-              <div className="h-full flex flex-col gap-1 p-2.5 rounded-xl bg-white/85 dark:bg-[#1E1F20]/85 backdrop-blur-sm border border-[#DADCE0] dark:border-[#3C4043] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-                <div className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
-                  <Smartphone className="w-3.5 h-3.5" />
-                </div>
-                <h4 className="text-[11px] font-bold text-slate-900 dark:text-white leading-tight">30s Attendance &amp; Alerts</h4>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">Notify parents instantly on WhatsApp.</p>
-              </div>
-            </Reveal>
-
-            <Reveal variant="up" delay={0.34}>
-              <div className="h-full flex flex-col gap-1 p-2.5 rounded-xl bg-white/85 dark:bg-[#1E1F20]/85 backdrop-blur-sm border border-[#DADCE0] dark:border-[#3C4043] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-                <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <TrendingUp className="w-3.5 h-3.5" />
-                </div>
-                <h4 className="text-[11px] font-bold text-slate-900 dark:text-white leading-tight">Tests, Marks &amp; Reports</h4>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 leading-snug">Automated ranks &amp; percentiles.</p>
-              </div>
-            </Reveal>
-          </div>
-
           {/* Classroom Photography Showcase */}
-          <Reveal variant="up" delay={0.35} className="relative z-10 shrink-0">
-            <div className="relative h-[190px] xl:h-[220px] w-full rounded-2xl overflow-hidden border border-[#DADCE0] dark:border-[#3C4043] shadow-sm group">
+          <Reveal variant="up" delay={0.26} className="relative z-10 flex-1 min-h-[200px] max-h-[340px] flex flex-col">
+            <div className="relative h-full w-full rounded-2xl overflow-hidden border border-[#DADCE0] dark:border-[#3C4043] shadow-md group">
               <img
                 src={getVisualAsset('classroom-mentoring')}
                 alt="Indian coaching institute classroom mentoring"
                 className="w-full h-full object-cover object-[50%_20%] transition-transform duration-500 group-hover:scale-105"
                 onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
-              <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between">
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/25 to-transparent" />
+              <div className="absolute bottom-3.5 left-4 right-4 flex items-end justify-between gap-3">
                 <div>
-                  <div className="text-xs font-bold text-white">Built for Indian Coaching & Exam-Prep Institutes</div>
-                  <div className="text-[11px] text-slate-200">Trusted by Directors, Teachers & Parents</div>
+                  <div className="text-sm font-bold text-white">Built for Indian Coaching &amp; Exam-Prep Institutes</div>
+                  <div className="text-xs text-slate-200 mt-0.5">Trusted by Directors, Teachers &amp; Parents</div>
                 </div>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
-                  2026–27
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-400 text-slate-950 shrink-0 shadow-sm">
+                  Session 2026–27
                 </span>
               </div>
             </div>
           </Reveal>
+
+          {/* Bottom 3 Value Pillars */}
+          <div className="grid grid-cols-3 gap-3 relative z-10 shrink-0">
+            <Reveal variant="up" delay={0.3}>
+              <div className="h-full flex flex-col gap-1.5 p-3 rounded-xl bg-white/85 dark:bg-[#1E1F20]/85 backdrop-blur-sm border border-[#DADCE0] dark:border-[#3C4043] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                  <CreditCard className="w-4 h-4" />
+                </div>
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-snug">0% Commission UPI Counter</h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Direct UPI to your bank account.</p>
+              </div>
+            </Reveal>
+
+            <Reveal variant="up" delay={0.34}>
+              <div className="h-full flex flex-col gap-1.5 p-3 rounded-xl bg-white/85 dark:bg-[#1E1F20]/85 backdrop-blur-sm border border-[#DADCE0] dark:border-[#3C4043] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 flex items-center justify-center shrink-0">
+                  <Smartphone className="w-4 h-4" />
+                </div>
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-snug">30s Attendance &amp; Alerts</h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Notify parents instantly on WhatsApp.</p>
+              </div>
+            </Reveal>
+
+            <Reveal variant="up" delay={0.38}>
+              <div className="h-full flex flex-col gap-1.5 p-3 rounded-xl bg-white/85 dark:bg-[#1E1F20]/85 backdrop-blur-sm border border-[#DADCE0] dark:border-[#3C4043] shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
+                <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-4 h-4" />
+                </div>
+                <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-snug">Tests, Marks &amp; Reports</h4>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">Automated ranks &amp; percentiles.</p>
+              </div>
+            </Reveal>
+          </div>
         </div>
 
         {/* Right Side: Sign-In Engine Card */}
