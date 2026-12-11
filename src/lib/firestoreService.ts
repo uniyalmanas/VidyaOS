@@ -23,6 +23,7 @@ import {
 } from './firebase';
 import {
   Organization,
+  PublicCenterProfile,
   User,
   UserRole,
   Student,
@@ -3013,4 +3014,70 @@ export function subscribeToExamUsageCounters(onData: (items: any[]) => void, org
     onData([]);
     return () => {};
   }
+}
+
+export async function persistPublicCenterProfile(profile: PublicCenterProfile): Promise<void> {
+  try {
+    const clean = cleanFirestoreData(profile);
+    await setDoc(doc(db, 'publicCenters', profile.slug), clean, { merge: true });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `publicCenters/${profile.slug}`);
+  }
+}
+
+export async function fetchPublicCenterBySlug(slug: string): Promise<PublicCenterProfile | null> {
+  const cleanSlug = slug.trim().toLowerCase();
+  if (!cleanSlug) return null;
+  try {
+    const snap = await getDoc(doc(db, 'publicCenters', cleanSlug));
+    if (snap.exists()) {
+      return snap.data() as PublicCenterProfile;
+    }
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      console.warn(`Could not fetch publicCenters/${cleanSlug}:`, error);
+    }
+  }
+  if (import.meta.env.DEV) {
+    const mockOrg = MOCK_ORGANIZATIONS.find(o => o.slug.toLowerCase() === cleanSlug);
+    if (mockOrg) {
+      const orgTeachers = MOCK_TEACHERS.filter(t => t.orgId === mockOrg.id);
+      const orgBatches = MOCK_BATCHES.filter(b => b.orgId === mockOrg.id && b.status === 'active');
+      return {
+        slug: mockOrg.slug,
+        orgId: mockOrg.id,
+        name: mockOrg.name,
+        tagline: mockOrg.tagline,
+        logoText: mockOrg.logoText,
+        logoUrl: mockOrg.logoUrl,
+        city: mockOrg.city,
+        state: mockOrg.state,
+        phone: mockOrg.phone,
+        batches: orgBatches.map(b => {
+          const tIds = Array.from(new Set([b.teacherId, ...(b.teacherIds || [])].filter(Boolean)));
+          const teacherNames = tIds
+            .map(id => orgTeachers.find(t => t.id === id)?.name)
+            .filter((n): n is string => Boolean(n));
+          return {
+            id: b.id,
+            name: b.name,
+            subject: b.subject,
+            classGrade: b.classGrade,
+            scheduleDays: b.scheduleDays,
+            timeSlot: b.timeSlot,
+            feeAmountMonthly: b.feeAmountMonthly,
+            teacherNames
+          };
+        }),
+        teachers: orgTeachers.map(t => ({
+          id: t.id,
+          name: t.name,
+          qualification: t.qualification,
+          subjects: t.subjects
+        })),
+        updatedAt: new Date().toISOString()
+      };
+    }
+  }
+  return null;
 }

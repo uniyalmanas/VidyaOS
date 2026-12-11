@@ -1712,6 +1712,89 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------------
+    // PUBLIC CENTERS (WHITE-LABEL INSTITUTE PUBLIC STOREFRONTS: /c/:slug)
+    // ------------------------------------------------------------------------
+    // Assumed Data Model:
+    // Collection: publicCenters
+    // Document ID: {slug}
+    // Fields (public marketing info only):
+    //   - slug: string (required, immutable, matches document ID, 1..100 chars)
+    //   - orgId: string (required, immutable, 1..100 chars)
+    //   - name: string (required, 1..200 chars)
+    //   - tagline: string | null (optional, <= 300 chars)
+    //   - logoText: string | null (optional, <= 20 chars)
+    //   - logoUrl: string | null (optional, <= 2048 chars)
+    //   - brandColor: string | null (optional, <= 32 chars)
+    //   - heroTitle: string | null (optional, <= 200 chars)
+    //   - heroSubtitle: string | null (optional, <= 600 chars)
+    //   - city: string | null (optional, <= 100 chars)
+    //   - state: string | null (optional, <= 100 chars)
+    //   - phone: string | null (optional, <= 30 chars)
+    //   - batches: list | null (optional, <= 100 items)
+    //   - teachers: list | null (optional, <= 100 items)
+    //   - updatedAt: timestamp | string | null (optional, string <= 64 chars)
+    function isValidPublicCenter(data, slug) {
+      return data.keys().hasOnly([
+          'slug', 'orgId', 'name', 'tagline', 'logoText', 'logoUrl',
+          'brandColor', 'heroTitle', 'heroSubtitle', 'city', 'state',
+          'phone', 'batches', 'teachers', 'updatedAt'
+        ]) &&
+        data.keys().hasAll(['slug', 'orgId', 'name']) &&
+        data.slug is string && data.slug == slug &&
+        data.slug.size() >= 1 && data.slug.size() <= 100 &&
+        data.orgId is string &&
+        data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.name is string &&
+        data.name.size() >= 1 && data.name.size() <= 200 &&
+        (!('tagline' in data) || data.tagline == null ||
+          (data.tagline is string && data.tagline.size() <= 300)) &&
+        (!('logoText' in data) || data.logoText == null ||
+          (data.logoText is string && data.logoText.size() <= 20)) &&
+        (!('logoUrl' in data) || data.logoUrl == null ||
+          (data.logoUrl is string && data.logoUrl.size() <= 2048)) &&
+        (!('brandColor' in data) || data.brandColor == null ||
+          (data.brandColor is string && data.brandColor.size() <= 32)) &&
+        (!('heroTitle' in data) || data.heroTitle == null ||
+          (data.heroTitle is string && data.heroTitle.size() <= 200)) &&
+        (!('heroSubtitle' in data) || data.heroSubtitle == null ||
+          (data.heroSubtitle is string && data.heroSubtitle.size() <= 600)) &&
+        (!('city' in data) || data.city == null ||
+          (data.city is string && data.city.size() <= 100)) &&
+        (!('state' in data) || data.state == null ||
+          (data.state is string && data.state.size() <= 100)) &&
+        (!('phone' in data) || data.phone == null ||
+          (data.phone is string && data.phone.size() <= 30)) &&
+        (!('batches' in data) || data.batches == null ||
+          (data.batches is list && data.batches.size() <= 100)) &&
+        (!('teachers' in data) || data.teachers == null ||
+          (data.teachers is list && data.teachers.size() <= 100)) &&
+        (!('updatedAt' in data) || data.updatedAt == null ||
+          data.updatedAt is timestamp ||
+          (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    match /publicCenters/{slug} {
+      // Public storefront pages must be readable by prospective students and parents before signing in.
+      allow read: if true;
+
+      allow create: if isSignedIn() &&
+        isCenterStaffOrAdmin(request.resource.data.orgId) &&
+        (isCenterAdmin() || isPlatformOwner()) &&
+        isValidPublicCenter(request.resource.data, slug);
+
+      allow update: if isSignedIn() &&
+        isTenantMember(resource.data.orgId) &&
+        (isCenterAdmin() || isPlatformOwner()) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        request.resource.data.slug == resource.data.slug &&
+        isValidPublicCenter(request.resource.data, slug);
+
+      allow delete: if isSignedIn() &&
+        isTenantMember(resource.data.orgId) &&
+        (isCenterAdmin() || isPlatformOwner());
+    }
+
+    // ------------------------------------------------------------------------
     // LOCKED CREDENTIALS COLLECTION (STRICTLY DISALLOWED TO PREVENT PLAINTEXT EXPOSURE)
     // ------------------------------------------------------------------------
     match /credentials/{phone} {

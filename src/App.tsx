@@ -28,6 +28,7 @@ const UpiPaymentModal = lazy(() => import('./components/common/UpiPaymentModal')
 const WhatsAppShareModal = lazy(() => import('./components/common/WhatsAppShareModal').then(m => ({ default: m.WhatsAppShareModal })));
 const HelpSupportModal = lazy(() => import('./components/common/HelpSupportModal').then(m => ({ default: m.HelpSupportModal })));
 const PublicProductPage = lazy(() => import('./components/landing/PublicProductPage').then(m => ({ default: m.PublicProductPage })));
+const InstituteStorefront = lazy(() => import('./components/storefront/InstituteStorefront').then(m => ({ default: m.InstituteStorefront })));
 
 const publicProductPaths = ['/for-learners', '/for-institutes', '/exam-paper-studio'];
 
@@ -391,11 +392,12 @@ const MainView: React.FC = () => {
       return;
     }
 
-    // 7. Landing & Auth routes
+    // 7. Landing, Storefront & Auth routes
+    const isStorefrontPath = normalizedPath.startsWith('/c/') && normalizedPath.slice(3).length > 0;
     const isLandingPath = normalizedPath === '/' || normalizedPath === '/landing' || normalizedPath === '/pricing' || normalizedPath === '/features' || normalizedPath === '/home' || publicProductPaths.includes(normalizedPath);
     const isAuthPath = normalizedPath === '/login' || normalizedPath === '/signin' || normalizedPath === '/auth';
 
-    if (isLandingPath || isAuthPath) {
+    if (isLandingPath || isAuthPath || isStorefrontPath) {
       return;
     }
 
@@ -430,6 +432,20 @@ const MainView: React.FC = () => {
     switchRole('CENTER_ADMIN');
     navigate(`/admin/${currentOrg.id || currentUser.orgId || 'org-apex'}/teststudio`);
   };
+
+  const storefrontSlug = normalizedPath.startsWith('/c/')
+    ? normalizedPath.slice(3).split('/')[0]
+    : '';
+
+  if (storefrontSlug) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FB] dark:bg-[#0C0D10]">
+        <Suspense fallback={<PortalLoadingFallback />}>
+          <InstituteStorefront slug={storefrontSlug} />
+        </Suspense>
+      </div>
+    );
+  }
 
   const isAuthRoute = normalizedPath === '/login' || normalizedPath === '/signin' || normalizedPath === '/auth';
 

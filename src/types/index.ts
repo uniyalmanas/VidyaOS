@@ -64,6 +64,10 @@ export interface Organization {
   city: string;
   state: string;
   logoUrl?: string;
+  customDomain?: string;
+  brandColor?: string;
+  heroTitle?: string;
+  heroSubtitle?: string;
   gstin?: string;
   upiId: string;
   upiMerchantName: string;
@@ -180,6 +184,8 @@ export interface Batch {
   classGrade: string;
   standard?: string;
   teacherId: string;
+  /** Optional multi-teacher roster for batches taught by multiple subject faculty (PW/Adda style). */
+  teacherIds?: string[];
   classroom: string;
   room?: string;
   scheduleDays: ('Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun')[];
@@ -189,6 +195,42 @@ export interface Batch {
   feeAmountMonthly: number;
   academicYear: string;
   status: 'active' | 'completed';
+}
+
+export interface PublicCenterBatch {
+  id: string;
+  name: string;
+  subject: string;
+  classGrade: string;
+  scheduleDays: ('Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun')[];
+  timeSlot: string;
+  feeAmountMonthly: number;
+  teacherNames: string[];
+}
+
+export interface PublicCenterTeacher {
+  id: string;
+  name: string;
+  qualification: string;
+  subjects: string[];
+}
+
+export interface PublicCenterProfile {
+  slug: string;
+  orgId: string;
+  name: string;
+  tagline: string;
+  logoText: string;
+  logoUrl?: string;
+  brandColor?: string;
+  heroTitle?: string;
+  heroSubtitle?: string;
+  city: string;
+  state: string;
+  phone?: string;
+  batches: PublicCenterBatch[];
+  teachers: PublicCenterTeacher[];
+  updatedAt: string;
 }
 
 export type AttendanceStatus = 'present' | 'absent' | 'late' | 'excused';

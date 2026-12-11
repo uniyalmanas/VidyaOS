@@ -9,7 +9,8 @@ import {
   GraduationCap,
   Clock3,
   IndianRupee,
-  Sparkles
+  Sparkles,
+  Globe
 } from 'lucide-react';
 import { ConsoleButton } from '../ui';
 import type { Organization, FeeInvoice } from '../../types';
@@ -25,6 +26,7 @@ interface OverviewWelcomeBannerProps {
   onOpenTestStudio: () => void;
   onRecordFee: () => void;
   onOpenDeskQr: () => void;
+  onPublishStorefront?: () => void;
   onFillDemoData?: () => void;
   isSeedingDemoData?: boolean;
   isShowcaseSession?: boolean;
@@ -49,6 +51,7 @@ export const OverviewWelcomeBanner: React.FC<OverviewWelcomeBannerProps> = ({
   onOpenTestStudio,
   onRecordFee,
   onOpenDeskQr,
+  onPublishStorefront,
   onFillDemoData,
   isSeedingDemoData = false,
   isShowcaseSession = false,
@@ -157,6 +160,18 @@ export const OverviewWelcomeBanner: React.FC<OverviewWelcomeBannerProps> = ({
             >
               Desk QR
             </ConsoleButton>
+
+            {!isStaff && onPublishStorefront && (
+              <ConsoleButton
+                variant="secondary"
+                size="sm"
+                icon={<Globe className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
+                onClick={onPublishStorefront}
+                title="Sync & open your institute's public website"
+              >
+                Public Site
+              </ConsoleButton>
+            )}
 
             {import.meta.env.DEV && (isShowcaseSession || !isStaff) && onFillDemoData && (
               <ConsoleButton

@@ -15,6 +15,18 @@ import { Batch, Teacher } from '../types';
  * or missing link should show a faculty member nothing, never somebody else's
  * attendance roster.
  */
+/** Returns all assigned teacher IDs for a batch (primary `teacherId` + optional `teacherIds`). */
+export function getBatchTeacherIds(batch: Pick<Batch, 'teacherId' | 'teacherIds'>): string[] {
+  const ids = new Set<string>();
+  if (batch.teacherId) ids.add(batch.teacherId);
+  if (Array.isArray(batch.teacherIds)) {
+    for (const id of batch.teacherIds) {
+      if (id) ids.add(id);
+    }
+  }
+  return Array.from(ids);
+}
+
 export function selectTeacherBatches(
   batches: Batch[],
   teachers: Teacher[],
@@ -31,7 +43,9 @@ export function selectTeacherBatches(
   if (!teacher) return [];
 
   const claimed = new Set(teacher.assignedBatchIds || []);
-  return batches.filter(b => b.teacherId === teacher.id || claimed.has(b.id));
+  return batches.filter(
+    b => b.teacherId === teacher.id || (Array.isArray(b.teacherIds) && b.teacherIds.includes(teacher.id)) || claimed.has(b.id)
+  );
 }
 
 /**

@@ -85,7 +85,7 @@ import {
   MAX_INSTALLMENTS,
   DEFAULT_INSTALLMENT_INTERVAL_DAYS
 } from '../../lib/installments';
-import { requestPaymentLink, subscribeToPaymentLinks, persistEmailInvite } from '../../lib/firestoreService';
+import { requestPaymentLink, subscribeToPaymentLinks, persistEmailInvite, persistPublicCenterProfile } from '../../lib/firestoreService';
 import { resolveEntitlements, hasSku, withinStudentCap, entitlementSummary, skuNextRenewal } from '../../lib/entitlements';
 import { usageBoard, estimatedMonthlyCloudCost, skuGrantLabel, storeCatalog } from '../../lib/cloudStore';
 import { EditProfileModal } from '../profile/EditProfileModal';
@@ -580,6 +580,7 @@ export const AdminDashboard: React.FC = () => {
   const [batchSubject, setBatchSubject] = useState<string>('Mathematics');
   const [batchClassGrade, setBatchClassGrade] = useState<string>('Class 10');
   const [batchTeacherId, setBatchTeacherId] = useState<string>(teachers[0]?.id || '');
+  const [batchTeacherIds, setBatchTeacherIds] = useState<string[]>([]);
   const [batchRoom, setBatchRoom] = useState<string>('Room 1');
   const [batchTime, setBatchTime] = useState<string>('05:00 PM - 06:30 PM');
   const [batchFee, setBatchFee] = useState<number>(2000);
@@ -1279,12 +1280,18 @@ export const AdminDashboard: React.FC = () => {
     e.preventDefault();
     if (!batchName.trim()) return;
 
+    const assignedTeachers = Array.from(new Set([
+      ...(batchTeacherIds.length > 0 ? batchTeacherIds : [batchTeacherId || teachers[0]?.id || ''])
+    ].filter(Boolean)));
+    const primaryTeacherId = assignedTeachers[0] || '';
+
     const newBatch = addBatch({
       branchId: currentOrg.branches[0]?.id || 'branch-1',
       name: batchName,
       subject: batchSubject,
       classGrade: batchClassGrade,
-      teacherId: batchTeacherId,
+      teacherId: primaryTeacherId,
+      teacherIds: assignedTeachers,
       classroom: batchRoom,
       scheduleDays: ['Mon', 'Wed', 'Fri'],
       timeSlot: batchTime,
@@ -1304,6 +1311,61 @@ export const AdminDashboard: React.FC = () => {
 
     setShowAddBatchModal(false);
     setBatchName('');
+    setBatchTeacherIds([]);
+  };
+
+  const handlePublishStorefront = async () => {
+    const slug = (currentOrg.slug || currentOrg.id).trim().toLowerCase().replace(/[^a-z0-9-]/g, '-');
+    try {
+      await persistPublicCenterProfile({
+        slug,
+        orgId: currentOrg.id,
+        name: currentOrg.name,
+        tagline: currentOrg.tagline || 'Coaching & Exam Preparation',
+        logoText: currentOrg.logoText || currentOrg.name.slice(0, 3).toUpperCase(),
+        logoUrl: currentOrg.logoUrl,
+        brandColor: currentOrg.brandColor,
+        heroTitle: currentOrg.heroTitle || currentOrg.name,
+        heroSubtitle: currentOrg.heroSubtitle || currentOrg.tagline,
+        city: currentOrg.city || 'India',
+        state: currentOrg.state || '',
+        phone: currentOrg.phone,
+        batches: batches
+          .filter(b => b.status === 'active')
+          .slice(0, 40)
+          .map(b => {
+            const tIds = Array.from(new Set([b.teacherId, ...(b.teacherIds || [])].filter(Boolean)));
+            const teacherNames = tIds
+              .map(id => teachers.find(t => t.id === id)?.name)
+              .filter((n): n is string => Boolean(n));
+            return {
+              id: b.id,
+              name: b.name,
+              subject: b.subject,
+              classGrade: b.classGrade,
+              scheduleDays: b.scheduleDays,
+              timeSlot: b.timeSlot,
+              feeAmountMonthly: b.feeAmountMonthly,
+              teacherNames
+            };
+          }),
+        teachers: teachers
+          .filter(t => t.status === 'active')
+          .slice(0, 40)
+          .map(t => ({
+            id: t.id,
+            name: t.name,
+            qualification: t.qualification,
+            subjects: t.subjects || []
+          })),
+        updatedAt: new Date().toISOString()
+      });
+      showToast(`Public site published at /c/${slug}`, 'success');
+      window.open(`/c/${slug}`, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      console.error('Failed to publish public site:', err);
+      showToast(err?.message || 'Could not publish public site.', 'error');
+    }
   };
 
   /**
@@ -1859,6 +1921,7 @@ export const AdminDashboard: React.FC = () => {
               }
             }}
             onFillDemoData={handleFillDemoData}
+            onPublishStorefront={handlePublishStorefront}
             isSeedingDemoData={isSeedingDemoData}
             isShowcaseSession={isShowcaseSession}
           />
@@ -5165,16 +5228,37 @@ export const AdminDashboard: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">Assigned Teacher</label>
-                <select
-                  value={batchTeacherId}
-                  onChange={e => setBatchTeacherId(e.target.value)}
-                  className="w-full border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] text-[#202124] dark:text-[#E8EAED] rounded-lg p-2.5"
-                >
-                  {teachers.map(t => (
-                    <option key={t.id} value={t.id}>{t.name} ({t.qualification})</option>
-                  ))}
-                </select>
+                <label className="block text-[#5F6368] dark:text-[#9AA0A6] font-medium mb-1">
+                  Assigned Teachers (select 1 or more)
+                </label>
+                {teachers.length === 0 ? (
+                  <p className="text-[11px] text-[#5F6368] dark:text-[#9AA0A6]">No faculty added yet.</p>
+                ) : (
+                  <div className="max-h-32 overflow-y-auto rounded-lg border border-[#DADCE0] dark:border-[#3C4043] bg-white dark:bg-[#282A2C] p-2 space-y-1">
+                    {teachers.map(t => {
+                      const activeIds = batchTeacherIds.length > 0 ? batchTeacherIds : (batchTeacherId ? [batchTeacherId] : []);
+                      const checked = activeIds.includes(t.id);
+                      return (
+                        <label key={t.id} className="flex items-center gap-2 text-xs text-[#202124] dark:text-[#E8EAED] cursor-pointer py-0.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              const next = checked
+                                ? activeIds.filter(id => id !== t.id)
+                                : [...activeIds, t.id];
+                              setBatchTeacherIds(next);
+                              setBatchTeacherId(next[0] || '');
+                            }}
+                            className="rounded border-slate-300"
+                          />
+                          <span className="font-medium">{t.name}</span>
+                          <span className="text-[10px] text-[#5F6368] dark:text-[#9AA0A6] truncate">({t.subjects?.slice(0, 2).join(', ') || t.qualification})</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2">
