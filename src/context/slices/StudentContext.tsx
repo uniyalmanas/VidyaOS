@@ -3,6 +3,7 @@ import { Student, Batch, User, Organization } from '../../types';
 import { MOCK_STUDENTS, MOCK_BATCHES } from '../../data/mockData';
 import { useAuth } from '../AuthContext';
 import {
+  subscribeStudentRecordsForAccount,
   subscribeStudentsPaginated,
   subscribeToBatches,
   persistStudentToFirestore,
@@ -121,6 +122,19 @@ export const StudentProvider: React.FC<StudentProviderProps> = ({
     setSelectedChildIdState(studentId);
   }, [currentUser.role, authorizedStudentIds]);
 
+  const filterStudentsForAccount = useCallback((records: Student[]) => {
+    return records.filter(student => {
+      if (!isPlatformOwner && student.orgId !== currentOrg.id) return false;
+      if (currentUser.role === 'STUDENT') return student.userId === currentUser.id;
+      if (currentUser.role === 'PARENT') return authorizedStudentIds.includes(student.id);
+      return true;
+    });
+  }, [authorizedStudentIds, currentOrg.id, currentUser.id, currentUser.role, isPlatformOwner]);
+  const visibleFallbackStudents = useMemo(
+    () => filterStudentsForAccount(fallbackStudents),
+    [filterStudentsForAccount, fallbackStudents]
+  );
+
   const [students, setStudents] = useState<Student[]>(() => {
     if (import.meta.env.DEV) {
       const saved = localStorage.getItem('vidyaos_students');
@@ -128,13 +142,15 @@ export const StudentProvider: React.FC<StudentProviderProps> = ({
         try {
           const parsed = JSON.parse(saved) as Student[];
           if (Array.isArray(parsed) && parsed.length > 0) {
-            return ensureStudentUniqueUserIds(filterDeletedItems(parsed, DELETED_STUDENT_IDS_KEY));
+            return filterStudentsForAccount(
+              ensureStudentUniqueUserIds(filterDeletedItems(parsed, DELETED_STUDENT_IDS_KEY))
+            );
           }
         } catch {
-          return filterDeletedItems(fallbackStudents, DELETED_STUDENT_IDS_KEY);
+          return visibleFallbackStudents;
         }
       }
-      return filterDeletedItems(fallbackStudents, DELETED_STUDENT_IDS_KEY);
+      return visibleFallbackStudents;
     }
 
     // Production starts empty and is filled by the Firestore subscription below
@@ -197,23 +213,37 @@ export const StudentProvider: React.FC<StudentProviderProps> = ({
   useEffect(() => {
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
 
-    const studentsHandle = subscribeStudentsPaginated((data, meta) => {
+    const handleStudentData = (data: Student[], meta: { hasMore: boolean }) => {
       if (!Array.isArray(data)) {
         if (import.meta.env.DEV && students.length === 0) {
-          setStudents(fallbackStudents);
+          setStudents(visibleFallbackStudents);
         }
         return;
       }
 
       if (data.length === 0 && import.meta.env.DEV) {
-        const filteredFallback = filterDeletedItems(fallbackStudents, DELETED_STUDENT_IDS_KEY);
+        const filteredFallback = filterDeletedItems(visibleFallbackStudents, DELETED_STUDENT_IDS_KEY);
         setStudents(prev => (prev.length > 0 ? prev : filteredFallback));
+        setStudentsHasMore(meta.hasMore);
         return;
       }
 
-      setStudents(ensureStudentUniqueUserIds(filterDeletedItems(data, DELETED_STUDENT_IDS_KEY)));
+      setStudents(filterStudentsForAccount(
+        ensureStudentUniqueUserIds(filterDeletedItems(data, DELETED_STUDENT_IDS_KEY))
+      ));
       setStudentsHasMore(meta.hasMore);
-    }, targetOrg);
+    };
+
+    const isLearnerAccount = currentUser.role === 'STUDENT' || currentUser.role === 'PARENT';
+    const studentsHandle = isLearnerAccount
+      ? subscribeStudentRecordsForAccount(
+          handleStudentData,
+          currentOrg.id,
+          currentUser.id,
+          currentUser.role,
+          authorizedStudentIds
+        )
+      : subscribeStudentsPaginated(handleStudentData, targetOrg);
     studentsHandleRef.current = studentsHandle;
 
     const unsubBatches = subscribeToBatches(data => {
@@ -246,7 +276,19 @@ export const StudentProvider: React.FC<StudentProviderProps> = ({
       }
       unsubBatches();
     };
-  }, [currentOrg.id, isPlatformOwner, fallbackStudents, fallbackBatches, students.length, batches.length]);
+  }, [
+    currentOrg.id,
+    currentUser.id,
+    currentUser.role,
+    authorizedStudentIds,
+    filterStudentsForAccount,
+    isPlatformOwner,
+    fallbackStudents,
+    visibleFallbackStudents,
+    fallbackBatches,
+    students.length,
+    batches.length
+  ]);
 
   /**
    * G1 — fetch the next page of students on demand. Returns how many records
@@ -274,8 +316,10 @@ export const StudentProvider: React.FC<StudentProviderProps> = ({
   // Multi-Tenant Isolation: Filtered data views
   const tenantStudents = useMemo(() => {
     if (isPlatformOwner) return students;
-    return students.filter(s => s.orgId === currentOrg.id && (selectedBranchId === 'all' || s.branchId === selectedBranchId));
-  }, [students, currentOrg.id, isPlatformOwner, selectedBranchId]);
+    return filterStudentsForAccount(
+      students.filter(s => s.orgId === currentOrg.id && (selectedBranchId === 'all' || s.branchId === selectedBranchId))
+    );
+  }, [students, currentOrg.id, filterStudentsForAccount, isPlatformOwner, selectedBranchId]);
 
   const tenantBatches = useMemo(() => {
     if (isPlatformOwner) return batches;

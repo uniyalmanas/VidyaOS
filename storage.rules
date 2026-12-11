@@ -122,6 +122,18 @@ service firebase.storage {
       allow delete: if isTenantAdmin(orgId);
     }
 
+    // Exam library: source PDFs, scanned papers, format references
+    match /exam-library/{orgId}/{allPaths=**} {
+      allow read: if isTenantInstructorOrAdmin(orgId);
+      allow create, update: if isTenantInstructorOrAdmin(orgId) && isValidFileSize() && isPermittedContentType();
+      allow delete: if isTenantInstructorOrAdmin(orgId);
+    }
+    match /{orgId}/exam-library/{allPaths=**} {
+      allow read: if isTenantInstructorOrAdmin(orgId);
+      allow create, update: if isTenantInstructorOrAdmin(orgId) && isValidFileSize() && isPermittedContentType();
+      allow delete: if isTenantInstructorOrAdmin(orgId);
+    }
+
     // User profile avatars
     match /avatars/{userId}/{fileName} {
       allow read: if true;

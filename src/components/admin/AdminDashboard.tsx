@@ -111,6 +111,8 @@ import {
   CelebrationBurst
 } from '../ui';
 import { OverviewWelcomeBanner } from './OverviewWelcomeBanner';
+import { seedDemoDataForOrg } from '../../lib/seedOrgDemoData';
+import { resetLocalShowcaseData } from '../../lib/showcaseDemo';
 import { InstituteMessenger } from '../chat/InstituteMessenger';
 import { AuditTrailModule } from './AuditTrailModule';
 import { InquiriesModule } from './InquiriesModule';
@@ -120,6 +122,7 @@ import { FinanceModule } from '../finance/FinanceModule';
 import { TimetableModule } from '../timetable/TimetableModule';
 import { SyllabusOverview } from '../syllabus/SyllabusOverview';
 import { PtmAdminPanel } from '../ptm/PtmAdminPanel';
+import { TestStudioModule } from '../teacher/TestStudioModule';
 import { RolloverModule } from './RolloverModule';
 import { PeopleDirectoryModule } from './PeopleDirectoryModule';
 import { AdminParentsModule } from './AdminParentsModule';
@@ -132,7 +135,7 @@ const AnalyticsDashboard = lazy(() =>
 import { motion, AnimatePresence } from 'motion/react';
 
 const MODULE_META: Record<string, { label: string; breadcrumb: string; subtitle: string }> = {
-  overview: { label: 'Coaching & Education Center Overview', breadcrumb: 'Overview', subtitle: "Daily operations, today's schedule, fee collections, and key center performance metrics" },
+  overview: { label: 'Institute Operations Overview', breadcrumb: 'Overview', subtitle: "Daily operations, batches, fee collections, and key performance metrics for your coaching/exam-prep institute" },
   students: { label: 'Student Directory & Profiles', breadcrumb: 'Students', subtitle: 'Manage student admissions, batch allocations, academic profiles & parent contacts' },
   batches: { label: 'Coaching Batches & Classrooms', breadcrumb: 'Batches', subtitle: 'Configure course schedules, faculty assignments, classroom capacity, and fees' },
   rollover: { label: 'New Academic Year (Rollover)', breadcrumb: 'New Academic Year', subtitle: 'Carry active batches and students into next year in one wizard — fresh batches, completed old ones, and first-month invoices' },
@@ -140,6 +143,7 @@ const MODULE_META: Record<string, { label: string; breadcrumb: string; subtitle:
   fees: { label: 'Fee Ledger & Payment Collection', breadcrumb: 'Fees', subtitle: 'Track monthly coaching invoices, record UPI/cash receipts, and send automated fee reminders' },
   timetable: { label: 'Master Institute Timetable', breadcrumb: 'Timetable', subtitle: 'Conflict-free schedule grid across all lecture halls and faculty timings' },
   exams: { label: 'Diagnostic Tests & Marks', breadcrumb: 'Exams', subtitle: 'Schedule unit tests, record student marks, and track performance percentiles' },
+  teststudio: { label: 'Test & Paper Studio', breadcrumb: 'Test Studio', subtitle: 'Build question banks, generate AI papers, run online tests, and review submissions' },
   assignments: { label: 'Homework & Coursework', breadcrumb: 'Assignments', subtitle: 'Manage assigned coursework, submission deadlines, and student homework completion' },
   materials: { label: 'Study Material & Library', breadcrumb: 'Materials', subtitle: 'Curated NCERT solutions, formula sheets, lecture notes, and chapter summaries' },
   syllabus: { label: 'Syllabus Coverage Tracker', breadcrumb: 'Syllabus', subtitle: 'Chapter-by-chapter lesson-plan coverage per batch — generate from a board template and watch it get ticked off' },
@@ -154,10 +158,10 @@ const MODULE_META: Record<string, { label: string; breadcrumb: string; subtitle:
   announcements: { label: 'Announcements & Broadcast System', breadcrumb: 'Announcements', subtitle: 'Publish urgent notices, holiday schedules, and WhatsApp broadcast templates' },
   discussions: { label: 'VidyaChat · Institute Slack Channels', breadcrumb: 'VidyaChat', subtitle: 'Real-time communication across batches, faculty lounge, parent desk & student doubt channels' },
   messages: { label: 'VidyaChat · Institute Slack Channels', breadcrumb: 'VidyaChat', subtitle: 'Real-time communication across batches, faculty lounge, parent desk & student doubt channels' },
-  analytics: { label: 'Coaching Center Analytics', breadcrumb: 'Analytics', subtitle: 'Detailed insights into student attendance, test score distribution, and fee recovery' },
+  analytics: { label: 'Institute Analytics', breadcrumb: 'Analytics', subtitle: 'Insights into attendance, test performance, exam readiness, and fee recovery' },
   reports: { label: 'Academic & Fee Reports', breadcrumb: 'Reports', subtitle: 'Download audit trails, monthly fee collection ledgers, and student rosters' },
   audit: { label: 'Audit Trail & Secure Backup', breadcrumb: 'Audit Trail', subtitle: 'Complete append-only change history with CSV export and one-click tenant backup' },
-  settings: { label: 'Coaching Center Settings', breadcrumb: 'Settings', subtitle: 'Configure institute branding, UPI payment credentials, and SMS gateway details' },
+  settings: { label: 'Institute Settings', breadcrumb: 'Settings', subtitle: 'Configure institute branding, exam-prep programs, payment credentials, and communication settings' },
   subscription: { label: 'VidyaOS SaaS Subscription', breadcrumb: 'Subscription', subtitle: 'Multi-tenant isolated coaching tier, active quotas, and resource limits' },
 };
 
@@ -226,12 +230,14 @@ export const AdminDashboard: React.FC = () => {
     invoicesHasMore,
     loadMoreInvoices,
     attendanceHasMore,
-    loadMoreAttendance
+    loadMoreAttendance,
+    selectedBranchId
   } = useApp();
 
   const { navigate } = useRouter();
-  const { currentUser, registerUserCredentials, linkStudentToParent } = useAuth();
+  const { currentUser, session, registerUserCredentials, linkStudentToParent } = useAuth();
   const isStaff = currentUser?.role === 'STAFF';
+  const isShowcaseSession = import.meta.env.DEV && session?.loginMethod === 'demo_preset';
   // Staff see faculty salaries? No — pay stays owner/admin-only at the UI level
   // (the rules still permit staff writes per spec; this is product philosophy
   // matching the 'teachers' directory restriction).
@@ -252,6 +258,40 @@ export const AdminDashboard: React.FC = () => {
   };
 
   // Search & Filter states
+  const [isSeedingDemoData, setIsSeedingDemoData] = useState<boolean>(false);
+  const handleFillDemoData = async () => {
+    if (isSeedingDemoData) return;
+    if (isShowcaseSession) {
+      const confirmed = window.confirm(
+        'Restore the local sample institute data? This clears demo changes saved in this browser only and does not write to Firebase.'
+      );
+      if (!confirmed) return;
+
+      try {
+        resetLocalShowcaseData(window.localStorage, isShowcaseSession);
+        window.location.reload();
+      } catch (err: any) {
+        console.error('Failed to restore local showcase data:', err);
+        showToast(err?.message || 'Could not restore local showcase data.', 'error');
+      }
+      return;
+    }
+
+    setIsSeedingDemoData(true);
+    try {
+      const summary = await seedDemoDataForOrg(currentOrg.id, currentOrg.branches?.[0]?.id);
+      showToast(
+        `Demo data loaded: ${summary.batches} batches, ${summary.teachers} faculty, ${summary.students} students, ${summary.invoices} invoices, ${summary.exams} exams.`,
+        'success'
+      );
+    } catch (err: any) {
+      console.error('Failed to populate demo data:', err);
+      showToast(err?.message || 'Could not populate demo data. Check Firestore permissions.', 'error');
+    } finally {
+      setIsSeedingDemoData(false);
+    }
+  };
+
   const [studentSearch, setStudentSearch] = useState<string>('');
   const [selectedBatchFilter, setSelectedBatchFilter] = useState<string>('all');
   const [studentStatusFilter, setStudentStatusFilter] = useState<'all' | 'due' | 'low_attendance'>('all');
@@ -642,7 +682,7 @@ export const AdminDashboard: React.FC = () => {
     setTimeout(() => {
       setIsSavingProfile(false);
       setIsEditingProfile(false);
-      showToast('Coaching & Education Center profile updated successfully in Firestore!', 'success');
+      showToast('Institute profile updated successfully!', 'success');
     }, 400);
   };
 
@@ -1633,7 +1673,7 @@ export const AdminDashboard: React.FC = () => {
   const currentMeta = MODULE_META[currentModule] || {
     label: currentModule.toUpperCase(),
     breadcrumb: currentModule,
-    subtitle: 'Manage coaching center operations'
+    subtitle: 'Manage institute operations (coaching, JEE/NEET, govt exams)'
   };
 
   // Header primary actions
@@ -1800,6 +1840,7 @@ export const AdminDashboard: React.FC = () => {
             formattedTodayDate={formattedTodayDate}
             invoices={invoices}
             onAdmitStudent={() => setShowAddStudentModal(true)}
+            onOpenTestStudio={() => setCurrentModule('teststudio')}
             onRecordFee={() => {
               if (invoices.length > 0) {
                 const firstUnpaid = invoices.find(i => i.status !== 'paid') || invoices[0];
@@ -1817,6 +1858,9 @@ export const AdminDashboard: React.FC = () => {
                 showToast('No pending invoices available for desk QR', 'info');
               }
             }}
+            onFillDemoData={handleFillDemoData}
+            isSeedingDemoData={isSeedingDemoData}
+            isShowcaseSession={isShowcaseSession}
           />
 
           {/* Focus strip: the two decisions an owner needs to make today */}
@@ -3731,6 +3775,18 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
+      {/* 7b. TEST & PAPER STUDIO */}
+      {currentModule === 'teststudio' && (
+        <div className="space-y-5">
+          <TestStudioModule
+            myBatches={batches
+              .filter(b => selectedBranchId === 'all' || b.branchId === selectedBranchId)
+              .map(b => ({ id: b.id, name: b.name, subject: b.subject, classGrade: b.classGrade || '', branchId: b.branchId }))}
+            teacherId={currentUser?.id || 'admin'}
+          />
+        </div>
+      )}
+
       {/* 7. EXAMS & RESULTS */}
       {currentModule === 'exams' && (
         <div className="space-y-5">
@@ -4380,7 +4436,7 @@ export const AdminDashboard: React.FC = () => {
         <div className="space-y-6 max-w-4xl">
           {/* Card 1: Direct Fee Counter UPI & Banking Gateway */}
           <ConsoleCard
-            title="Coaching Center Fee Counter UPI & Banking"
+            title="Institute Fee Counter UPI & Banking"
             subtitle="Configure your official UPI ID so parents can scan and pay course fees directly into your bank account"
             action={
               <div className="flex items-center space-x-2">
@@ -4469,7 +4525,7 @@ export const AdminDashboard: React.FC = () => {
                 <div className="p-3 bg-white rounded-xl shadow-sm border border-slate-200 dark:border-slate-700">
                   <img
                     src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(`upi://pay?pa=${upiSettingsId || 'coaching@upi'}&pn=${encodeURIComponent(upiMerchantName || currentOrg.name)}&cu=INR`)}`}
-                    alt="Coaching Center Fee Counter UPI QR"
+                    alt="Institute Fee Counter UPI QR"
                     className="w-32 h-32 object-contain"
                   />
                 </div>
@@ -4494,9 +4550,9 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </ConsoleCard>
 
-          {/* Card 2: Coaching Center Profile & Campus Details */}
+          {/* Card 2: Institute Profile & Campus Details */}
           <ConsoleCard
-            title="Coaching & Education Center Profile"
+            title="Institute Profile (Coaching / Exam Prep)"
             subtitle="Campus address, director information, branding, and branch network"
             action={
               isEditingProfile ? (

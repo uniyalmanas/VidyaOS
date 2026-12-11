@@ -1,5 +1,5 @@
 /**
- * VidyaOS — Firestore rules verification (batch enrollment #2 + audit F1 + inquiries F2 + leaves F3 + staff ops F4)
+ * VidyaOS — Firestore rules verification (tenant, privacy, teaching, and finance workflows)
  *
  * Runs against the Auth + Firestore EMULATORS using the production
  * `firestore.rules`. Verifies:
@@ -27,10 +27,10 @@
  *
  *   Staff ops (F4):
  *   7. `teacherAttendance` — one row per teacher per day; a faculty member may
- *      create/update only their OWN row (the join proves teachers/{id}.userId
+ *      create/update/read only their OWN row (the join proves teachers/{id}.userId
  *      is the caller), identity fields are pinned, `markedByUserId` cannot be
- *      forged, and only the desk may clear a cell. `salarySlips` — every
- *      tenant member reads, only staff/admin write; slips are born
+ *      forged, and only the desk may clear a cell. `salarySlips` — teachers
+ *      read only their own, only staff/admin write; slips are born
  *      draft/issued/paid, identity is pinned on update, and both collections
  *      are tenant-isolated.
  *
@@ -366,7 +366,7 @@ async function main(): Promise<void> {
   check('audit history is tenant-isolated', crossOrgReadDenied);
 
   // ---------------------------------------------------------------- inquiries (F2)
-  console.log('\nSuite 5: Inquiry pipeline — staff/admin writes, teachers read-only, tenant-isolated');
+  console.log('\nSuite 5: Inquiry pipeline — desk-only access to prospective learner details');
   const inquiryDoc = (id: string, uid: string, name: string, extra: Record<string, unknown> = {}) => ({
     id,
     orgId: ORG_ID,
@@ -420,14 +420,14 @@ async function main(): Promise<void> {
     );
     check('center staff can create an inquiry (front desk function)', !staffWriteDenied);
 
-    suite5Step = 'teacher reads inquiry';
+    suite5Step = 'teacher attempts to read inquiry';
     let teacherRead = false;
     try {
       teacherRead = (await getDoc(doc(teacher.db, 'inquiries', inqId))).exists();
     } catch {
       teacherRead = false;
     }
-    check('teacher can read leads (tenant member view)', teacherRead);
+    check('teacher cannot read contact details for prospective learners', !teacherRead);
 
     suite5Step = 'teacher creates inquiry';
     const teacherInquiryCreateDenied = await expectDenied('teacher creates an inquiry', () =>
@@ -507,7 +507,8 @@ async function main(): Promise<void> {
       role: 'PARENT',
       orgId: ORG_ID,
       name: 'Rules Parent',
-      phone: '+91 9000000088'
+      phone: '+91 9000000088',
+      linkedStudentIds: ['stud-rules-1']
     });
     await updateDoc(doc(admin.db, 'students', 'stud-rules-1'), {
       userId: studentUid,
@@ -597,6 +598,26 @@ async function main(): Promise<void> {
     await setDoc(leaveDRef, leaveDoc(leaveDId, staffUid, { studentId: 'stud-rules-2', requestedByName: 'Rules Staff' }));
     check('staff may file leave on a student\'s behalf (front desk)', true);
 
+    suite6Step = 'student attempts to read a peer leave request';
+    const peerLeaveReadDenied = await expectDenied('student reads a leave request filed for another student', () =>
+      getDoc(doc(studentUser.db, 'leaveRequests', leaveDId))
+    );
+    check('students cannot read another family\'s leave request', peerLeaveReadDenied);
+
+    suite6Step = 'student queries only their own leave requests';
+    const ownLeaveQuery = await getDocs(query(
+      collection(studentUser.db, 'leaveRequests'),
+      where('orgId', '==', ORG_ID),
+      where('requestedByUserId', '==', studentUid)
+    ));
+    check('a student can query their own leave requests', ownLeaveQuery.docs.some(request => request.id === leaveAId));
+
+    suite6Step = 'student queries the whole leave board';
+    const fullLeaveQueryDenied = await expectDenied('student lists the entire centre leave board', () =>
+      getDocs(query(collection(studentUser.db, 'leaveRequests'), where('orgId', '==', ORG_ID)))
+    );
+    check('students cannot enumerate the centre leave board', fullLeaveQueryDenied);
+
     suite6Step = 'born-approved create';
     const bornApprovedDenied = await expectDenied('a request is created already-approved', () =>
       setDoc(doc(studentUser.db, 'leaveRequests', `leave-bad-${stamp}`),
@@ -611,7 +632,7 @@ async function main(): Promise<void> {
     } catch {
       teacherLeaveRead = false;
     }
-    check('faculty can read the leave board (tenant member view)', teacherLeaveRead);
+    check('faculty can read the leave board to review requests', teacherLeaveRead);
 
     suite6Step = 'student refines pending request';
     await updateDoc(leaveARef, {
@@ -766,7 +787,7 @@ async function main(): Promise<void> {
 
     suite7Step = 'teacher reads own row';
     const ownAttRead = await getDoc(ownAttRef);
-    check('faculty can read the attendance register (tenant member)', ownAttRead.exists());
+    check('faculty can read their own attendance row', ownAttRead.exists());
 
     suite7Step = 'teacher checks out (app full-overwrite path)';
     await setDoc(ownAttRef, attDoc(ownAttId, 'teach-rules-1', teacherUid, { checkOut: '13:30' }));
@@ -784,6 +805,12 @@ async function main(): Promise<void> {
     await setDoc(doc(admin.db, 'teacherAttendance', colleagueAttId),
       attDoc(colleagueAttId, 'teach-rules-2', adminUid));
     check('the desk may stamp any faculty row', true);
+
+    suite7Step = 'teacher reads colleague attendance';
+    const colleagueAttReadDenied = await expectDenied('teacher reads a colleague attendance row', () =>
+      getDoc(doc(teacher.db, 'teacherAttendance', colleagueAttId))
+    );
+    check('faculty cannot read a colleague attendance row', colleagueAttReadDenied);
 
     suite7Step = 'teacher updates colleague row';
     const colleagueUpdateDenied = await expectDenied("teacher updates a colleague's row", () =>
@@ -901,7 +928,44 @@ async function main(): Promise<void> {
     } catch {
       teacherSlipRead = false;
     }
-    check('faculty can read their own salary slip (tenant member view)', teacherSlipRead);
+    check('faculty can read their own salary slip', teacherSlipRead);
+
+    suite7Step = 'teacher queries own salary slips';
+    const ownSlipQuery = await getDocs(query(
+      collection(teacher.db, 'salarySlips'),
+      where('orgId', '==', ORG_ID),
+      where('teacherId', '==', 'teach-rules-1')
+    ));
+    check('faculty can query only their own salary slips', ownSlipQuery.docs.some(slip => slip.id === slipId));
+
+    suite7Step = 'teacher queries all salary slips';
+    const allSlipsQueryDenied = await expectDenied('teacher lists all centre salary slips', () =>
+      getDocs(query(collection(teacher.db, 'salarySlips'), where('orgId', '==', ORG_ID)))
+    );
+    check('faculty cannot enumerate other teachers salary slips', allSlipsQueryDenied);
+
+    suite7Step = 'teacher reads colleague salary slip';
+    const colleagueSlipId = `slip-colleague-${stamp}`;
+    await setDoc(doc(admin.db, 'salarySlips', colleagueSlipId), {
+      id: colleagueSlipId,
+      orgId: ORG_ID,
+      branchId: 'branch-rules',
+      teacherId: 'teach-rules-2',
+      monthYear: 'October 2026',
+      basic: 40000,
+      allowances: 0,
+      deductions: 0,
+      netAmount: 40000,
+      paidAmount: 0,
+      status: 'issued',
+      issuedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString(),
+      createdAtMs: Date.now()
+    });
+    const colleagueSlipReadDenied = await expectDenied('teacher reads a colleague salary slip', () =>
+      getDoc(doc(teacher.db, 'salarySlips', colleagueSlipId))
+    );
+    check('faculty cannot read another teacher salary slip', colleagueSlipReadDenied);
 
     suite7Step = 'teacher updates the slip';
     const teacherSlipUpdateDenied = await expectDenied('teacher marks their own slip paid', () =>
@@ -1011,14 +1075,14 @@ async function main(): Promise<void> {
     await setDoc(expenseRef, expenseDoc(expenseId, staffUid));
     check('front desk may record an expense', true);
 
-    suite8Step = 'teacher reads an expense';
+    suite8Step = 'teacher attempts to read an expense';
     let teacherRead = false;
     try {
       teacherRead = (await getDoc(doc(teacher.db, 'expenses', expenseId))).exists();
     } catch {
       teacherRead = false;
     }
-    check('faculty can read the ledger (tenant member view)', teacherRead);
+    check('faculty cannot read the private expense ledger', !teacherRead);
 
     // --- create validation -----------------------------------------------------
     suite8Step = 'zero amount';
@@ -1808,6 +1872,92 @@ async function main(): Promise<void> {
     suite13Step = 'read';
     const airRead = await getDoc(doc(airReader.db, 'examResults', 'res-air-rules'));
     check('a learner may read their centre’s published result', airRead.exists());
+
+    suite13Step = 'unlinked result read';
+    const peerResultReadDenied = await expectDenied('a learner reads another student’s result', () =>
+      getDoc(doc(airReader.db, 'examResults', 'res-air-teacher'))
+    );
+    check('a learner cannot read a peer result', peerResultReadDenied);
+
+    suite13Step = 'student-scoped result query';
+    const ownResults = await getDocs(query(
+      collection(airReader.db, 'examResults'),
+      where('orgId', '==', ORG_ID),
+      where('studentId', 'in', ['stud-rules-1'])
+    ));
+    check('a learner can query only their own result rows', ownResults.size === 1);
+    const tenantResultsDenied = await expectDenied('a learner runs an unscoped tenant results query', () =>
+      getDocs(query(collection(airReader.db, 'examResults'), where('orgId', '==', ORG_ID)))
+    );
+    check('tenant-wide result queries are denied to learners', tenantResultsDenied);
+
+    suite13Step = 'parent linked result access';
+    const parentReader = await makeClient('results-parent');
+    await signInWithEmailAndPassword(
+      parentReader.auth,
+      `rules-parent-${stamp}@phone.vidyaos.in`,
+      PASSWORD
+    );
+    const parentOwnResult = await getDoc(doc(parentReader.db, 'examResults', 'res-air-rules'));
+    check('a parent may read a linked student’s result', parentOwnResult.exists());
+    const parentPeerResultDenied = await expectDenied('a parent reads an unlinked student’s result', () =>
+      getDoc(doc(parentReader.db, 'examResults', 'res-air-teacher'))
+    );
+    check('a parent cannot read an unlinked student’s result', parentPeerResultDenied);
+    const linkEscalationDenied = await expectDenied('a parent adds a peer to their own linkedStudentIds', () =>
+      updateDoc(doc(parentReader.db, 'users', parentReader.auth.currentUser!.uid), {
+        linkedStudentIds: ['stud-rules-1', 'stud-rules-2']
+      })
+    );
+    check('a parent cannot self-grant links to another student', linkEscalationDenied);
+
+    suite13Step = 'test attempt privacy';
+    const testAttempt = (id: string, studentId: string) => ({
+      id,
+      orgId: ORG_ID,
+      testPaperId: 'paper-rules-1',
+      studentId,
+      answers: { question1: 'A' },
+      startedAt: '2026-11-02T10:00:00.000Z',
+      maxScore: 10,
+      status: 'submitted'
+    });
+    await setDoc(doc(admin.db, 'testAttempts', 'attempt-rules-own'), testAttempt('attempt-rules-own', 'stud-rules-1'));
+    await setDoc(doc(admin.db, 'testAttempts', 'attempt-rules-peer'), testAttempt('attempt-rules-peer', 'stud-rules-2'));
+    const ownAttempt = await getDoc(doc(airReader.db, 'testAttempts', 'attempt-rules-own'));
+    check('a learner may read their own online-test attempt', ownAttempt.exists());
+    const peerAttemptDenied = await expectDenied('a learner reads a peer online-test attempt', () =>
+      getDoc(doc(airReader.db, 'testAttempts', 'attempt-rules-peer'))
+    );
+    check('a learner cannot read a peer online-test attempt', peerAttemptDenied);
+    const ownAttemptQuery = await getDocs(query(
+      collection(airReader.db, 'testAttempts'),
+      where('orgId', '==', ORG_ID),
+      where('studentId', 'in', ['stud-rules-1'])
+    ));
+    check('a learner can query only their own online-test attempts', ownAttemptQuery.size === 1);
+    const tenantAttemptsDenied = await expectDenied('a learner runs an unscoped tenant attempts query', () =>
+      getDocs(query(collection(airReader.db, 'testAttempts'), where('orgId', '==', ORG_ID)))
+    );
+    check('tenant-wide online-test queries are denied to learners', tenantAttemptsDenied);
+
+    suite13Step = 'student profile access';
+    const ownStudent = await getDoc(doc(airReader.db, 'students', 'stud-rules-1'));
+    check('a learner may read their own student profile', ownStudent.exists());
+    const peerStudentDenied = await expectDenied('a learner reads a peer student profile', () =>
+      getDoc(doc(airReader.db, 'students', 'stud-rules-2'))
+    );
+    check('a learner cannot read another student profile', peerStudentDenied);
+    const ownStudentQuery = await getDocs(query(
+      collection(airReader.db, 'students'),
+      where('orgId', '==', ORG_ID),
+      where('userId', '==', airReader.auth.currentUser!.uid)
+    ));
+    check('a learner can query only their own student profile', ownStudentQuery.size === 1);
+    const tenantStudentsDenied = await expectDenied('a learner runs an unscoped tenant student query', () =>
+      getDocs(query(collection(airReader.db, 'students'), where('orgId', '==', ORG_ID)))
+    );
+    check('tenant-wide student queries are denied to learners', tenantStudentsDenied);
   } catch (err) {
     console.error(`\nSuite 13 failed at step: "${suite13Step}"`);
     throw err;
@@ -1843,6 +1993,10 @@ async function main(): Promise<void> {
 
     suite14Step = 'admin raises an instalmented invoice';
     await setDoc(doc(admin.db, 'invoices', 'inv-f11-rules'), invoiceDoc('inv-f11-rules'));
+    await setDoc(
+      doc(admin.db, 'invoices', 'inv-f11-peer'),
+      invoiceDoc('inv-f11-peer', { studentId: 'stud-rules-2' })
+    );
     check('an admin may create an invoice carrying an instalment plan', true);
 
     suite14Step = 'foreign admin raises an invoice';
@@ -1858,6 +2012,58 @@ async function main(): Promise<void> {
       PASSWORD
     );
     const learnerUid = learner.auth.currentUser!.uid;
+
+    suite14Step = 'learner invoice privacy';
+    const ownInvoice = await getDoc(doc(learner.db, 'invoices', 'inv-f11-rules'));
+    check('a learner may read their own invoice', ownInvoice.exists());
+    const peerInvoiceDenied = await expectDenied('a learner reads a peer invoice', () =>
+      getDoc(doc(learner.db, 'invoices', 'inv-f11-peer'))
+    );
+    check('a learner cannot read a peer invoice', peerInvoiceDenied);
+    const ownInvoiceQuery = await getDocs(query(
+      collection(learner.db, 'invoices'),
+      where('orgId', '==', ORG_ID),
+      where('studentId', 'in', ['stud-rules-1'])
+    ));
+    check('a learner can query only their own invoices', ownInvoiceQuery.size === 1);
+    const tenantInvoicesDenied = await expectDenied('a learner runs an unscoped tenant invoice query', () =>
+      getDocs(query(collection(learner.db, 'invoices'), where('orgId', '==', ORG_ID)))
+    );
+    check('tenant-wide invoice queries are denied to learners', tenantInvoicesDenied);
+
+    suite14Step = 'learner attendance privacy';
+    await setDoc(doc(admin.db, 'attendance', 'att-f11-own'), {
+      id: 'att-f11-own',
+      orgId: ORG_ID,
+      batchId: 'batch-rules',
+      studentId: 'stud-rules-1',
+      date: '2026-11-02',
+      status: 'present'
+    });
+    await setDoc(doc(admin.db, 'attendance', 'att-f11-peer'), {
+      id: 'att-f11-peer',
+      orgId: ORG_ID,
+      batchId: 'batch-rules',
+      studentId: 'stud-rules-2',
+      date: '2026-11-02',
+      status: 'absent'
+    });
+    const ownAttendance = await getDoc(doc(learner.db, 'attendance', 'att-f11-own'));
+    check('a learner may read their own attendance', ownAttendance.exists());
+    const peerAttendanceDenied = await expectDenied('a learner reads a peer attendance row', () =>
+      getDoc(doc(learner.db, 'attendance', 'att-f11-peer'))
+    );
+    check('a learner cannot read peer attendance', peerAttendanceDenied);
+    const ownAttendanceQuery = await getDocs(query(
+      collection(learner.db, 'attendance'),
+      where('orgId', '==', ORG_ID),
+      where('studentId', 'in', ['stud-rules-1'])
+    ));
+    check('a learner can query only their attendance rows', ownAttendanceQuery.size === 1);
+    const tenantAttendanceDenied = await expectDenied('a learner runs an unscoped tenant attendance query', () =>
+      getDocs(query(collection(learner.db, 'attendance'), where('orgId', '==', ORG_ID)))
+    );
+    check('tenant-wide attendance queries are denied to learners', tenantAttendanceDenied);
 
     const submissionDoc = (id: string, amount: number, over: Record<string, unknown> = {}) => ({
       id,
@@ -2007,6 +2213,82 @@ async function main(): Promise<void> {
     check('a learner cannot raise a rollover invoice', learnerInvoiceDenied);
   } catch (err) {
     console.error(`\nSuite 15 failed at step: "${suite15Step}"`);
+    throw err;
+  }
+
+  console.log('\nSuite 16: Assignments — tenant-safe authoring and no shared embedded submissions');
+  let suite16Step = 'setup';
+  try {
+    const assignmentDoc = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      orgId: ORG_ID,
+      branchId: 'branch-rules',
+      batchId: 'batch-rules',
+      title: 'Algebra practice',
+      description: 'Complete questions 1–10.',
+      subject: 'Mathematics',
+      teacherId: 'teach-rules-1',
+      dueDate: '2026-11-15',
+      submissions: [],
+      ...extra
+    });
+
+    const assignmentId = `assignment-rules-${stamp}`;
+    const assignmentRef = doc(admin.db, 'assignments', assignmentId);
+
+    suite16Step = 'admin creates a valid assignment';
+    await setDoc(assignmentRef, assignmentDoc(assignmentId));
+    check('staff can create a valid assignment with an empty submissions list', true);
+
+    suite16Step = 'student modifies an assignment';
+    const studentEditDenied = await expectDenied('student changes assignment content and tenant', () =>
+      updateDoc(doc(student.db, 'assignments', assignmentId), {
+        orgId: OTHER_ORG_ID,
+        title: 'Hijacked assignment'
+      })
+    );
+    check('learners cannot modify assignment content or move it across tenants', studentEditDenied);
+
+    suite16Step = 'teacher modifies an assignment submission array';
+    const embeddedSubmissionDenied = await expectDenied('teacher writes a learner grade into shared assignment', () =>
+      updateDoc(doc(teacher.db, 'assignments', assignmentId), {
+        submissions: [{
+          studentId: 'stud-rules-1',
+          status: 'reviewed',
+          grade: '10/10',
+          feedback: 'Excellent'
+        }]
+      })
+    );
+    check('embedded submissions cannot expose learner grades to assignment readers', embeddedSubmissionDenied);
+
+    suite16Step = 'admin creates an assignment with embedded grades';
+    const embeddedCreateDenied = await expectDenied('assignment is created with peer submission data', () =>
+      setDoc(doc(admin.db, 'assignments', `assignment-embedded-${stamp}`),
+        assignmentDoc(`assignment-embedded-${stamp}`, {
+          submissions: [{
+            studentId: 'stud-rules-1',
+            status: 'reviewed',
+            grade: '10/10',
+            feedback: 'Excellent'
+          }]
+        }))
+    );
+    check('assignment creation rejects embedded student submission data', embeddedCreateDenied);
+
+    suite16Step = 'teacher creates a valid assignment';
+    await setDoc(doc(teacher.db, 'assignments', `assignment-teacher-${stamp}`),
+      assignmentDoc(`assignment-teacher-${stamp}`));
+    check('a teacher may create a valid assignment for their own tenant', true);
+
+    suite16Step = 'student creates an assignment';
+    const studentCreateDenied = await expectDenied('student creates an assignment', () =>
+      setDoc(doc(student.db, 'assignments', `assignment-student-${stamp}`),
+        assignmentDoc(`assignment-student-${stamp}`))
+    );
+    check('learners cannot create assignments', studentCreateDenied);
+  } catch (err) {
+    console.error(`\nSuite 16 failed at step: "${suite16Step}"`);
     throw err;
   }
 

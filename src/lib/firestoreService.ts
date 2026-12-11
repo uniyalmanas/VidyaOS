@@ -24,6 +24,7 @@ import {
 import {
   Organization,
   User,
+  UserRole,
   Student,
   Batch,
   Teacher,
@@ -37,6 +38,9 @@ import {
   ExamResult,
   Assignment,
   StudyMaterial,
+  QuestionItem,
+  TestPaper,
+  TestAttempt,
   Announcement,
   ChatChannel,
   ChatMessage,
@@ -50,7 +54,12 @@ import {
   SyllabusTopic,
   PtmEvent,
   PtmSlot,
-  IssuedDocument
+  IssuedDocument,
+  ExamFolder,
+  ExamDocument,
+  DocumentChunk,
+  TestSeries,
+  ExamSession
 } from '../types';
 import {
   MOCK_ORGANIZATIONS,
@@ -103,16 +112,115 @@ function logListenerFallback(scope: string, error: unknown) {
   }
 }
 
-function shouldUseMockFallbackOnly(): boolean {
-  if (!import.meta.env.DEV) return false;
+function subscribeToStudentScopedCollection<T extends { id: string; studentId: string; orgId?: string }>(
+  collectionName: string,
+  orgId: string,
+  studentIds: string[],
+  mockRecords: T[],
+  onData: (records: T[]) => void
+): () => void {
+  const ids = [...new Set(studentIds.filter(Boolean))];
+  if (!orgId || ids.length === 0) {
+    onData([]);
+    return () => {};
+  }
+
+  if (shouldUseMockFallbackOnly()) {
+    onData(
+      mockRecords.filter(record => record.orgId === orgId && ids.includes(record.studentId))
+    );
+    return () => {};
+  }
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += 30) chunks.push(ids.slice(i, i + 30));
+
+  const resultsByQuery = new Map<number, Map<string, T>>();
+  const emit = () => {
+    const records = new Map<string, T>();
+    resultsByQuery.forEach(queryResults => {
+      queryResults.forEach((record, id) => records.set(id, record));
+    });
+    onData([...records.values()]);
+  };
+
+  const unsubscribers = chunks.map((chunk, index) =>
+    onSnapshot(
+      query(
+        collection(db, collectionName),
+        where('orgId', '==', orgId),
+        where('studentId', 'in', chunk)
+      ),
+      snapshot => {
+        resultsByQuery.set(
+          index,
+          new Map(snapshot.docs.map(document => {
+            const record = document.data() as T;
+            return [record.id, record];
+          }))
+        );
+        emit();
+      },
+      error => {
+        logListenerFallback(`Real-time ${collectionName} for linked students`, error);
+        resultsByQuery.set(index, new Map());
+        emit();
+      }
+    )
+  );
+
+  return () => unsubscribers.forEach(unsubscribe => unsubscribe());
+}
+
+function isDemoPresetSession(): boolean {
   try {
     const stored = localStorage.getItem('vidyaos_auth_session');
     if (!stored) return false;
     const session = JSON.parse(stored);
-    return !!session?.user && session.loginMethod === 'demo_preset' && !auth.currentUser;
+    return !!session?.user && session.loginMethod === 'demo_preset';
   } catch (_error) {
     return false;
   }
+}
+
+function shouldUseMockFallbackOnly(): boolean {
+  return import.meta.env.DEV && isDemoPresetSession();
+}
+
+function readLocalDemoRecords<T extends { orgId?: string }>(storageKey: string, orgId?: string): T[] {
+  try {
+    const stored = localStorage.getItem(storageKey);
+    if (!stored) return [];
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) {
+      console.error(`Invalid local demo data in ${storageKey}; expected an array.`);
+      return [];
+    }
+    return (parsed as T[]).filter(item => !orgId || item.orgId === orgId);
+  } catch (error) {
+    console.error(`Could not read local demo data from ${storageKey}:`, error);
+    return [];
+  }
+}
+
+function updateLocalDemoRecord<T extends { id: string }>(storageKey: string, record: T): void {
+  const raw = localStorage.getItem(storageKey);
+  const parsed: unknown = raw ? JSON.parse(raw) : [];
+  if (!Array.isArray(parsed)) {
+    throw new Error(`Invalid local demo data in ${storageKey}; expected an array.`);
+  }
+  const records = (parsed as T[]).filter(item => item.id !== record.id);
+  localStorage.setItem(storageKey, JSON.stringify([...records, record]));
+}
+
+function removeLocalDemoRecord(storageKey: string, recordId: string): void {
+  const raw = localStorage.getItem(storageKey);
+  const parsed: unknown = raw ? JSON.parse(raw) : [];
+  if (!Array.isArray(parsed)) {
+    throw new Error(`Invalid local demo data in ${storageKey}; expected an array.`);
+  }
+  const records = parsed as { id: string }[];
+  localStorage.setItem(storageKey, JSON.stringify(records.filter(item => item.id !== recordId)));
 }
 
 function readDeletedIds(storageKey: string): Set<string> {
@@ -141,7 +249,7 @@ let seedingAlreadyCompleted = false;
  * Initializes Firestore collections with baseline coaching data once in development if empty.
  */
 export async function seedInitialFirestoreDataIfEmpty() {
-  if (!import.meta.env.DEV || isSeedingInProgress || seedingAlreadyCompleted || !auth.currentUser) return;
+  if (!import.meta.env.DEV || isDemoPresetSession() || isSeedingInProgress || seedingAlreadyCompleted || !auth.currentUser) return;
   isSeedingInProgress = true;
 
   try {
@@ -218,7 +326,9 @@ export function subscribeToOrganizations(
 ) {
   try {
     if (shouldUseMockFallbackOnly()) {
-      onData(developmentFallback(MOCK_ORGANIZATIONS, orgId));
+      onData(isPlatformOwner || !orgId
+        ? MOCK_ORGANIZATIONS
+        : MOCK_ORGANIZATIONS.filter(org => org.id === orgId));
       return () => {};
     }
     if (isPlatformOwner) {
@@ -421,6 +531,88 @@ export function subscribeStudentsPaginated(
   }
 }
 
+export function subscribeStudentRecordsForAccount(
+  onData: (students: Student[], meta: PaginationMeta) => void,
+  orgId: string,
+  userId: string,
+  role: User['role'],
+  linkedStudentIds: string[]
+): StudentsSubscriptionHandle {
+  const fallbackHandle: StudentsSubscriptionHandle = {
+    unsubscribe: () => {},
+    loadMore: () => Promise.resolve(0),
+    hasMore: () => false
+  };
+
+  if (shouldUseMockFallbackOnly()) {
+    const visibleIds = new Set(linkedStudentIds);
+    const records = developmentFallback(MOCK_STUDENTS, orgId).filter(student =>
+      role === 'STUDENT'
+        ? student.userId === userId
+        : visibleIds.has(student.id)
+    );
+    onData(records, { hasMore: false, totalLoaded: records.length });
+    return fallbackHandle;
+  }
+
+  if (!orgId) {
+    onData([], { hasMore: false, totalLoaded: 0 });
+    return fallbackHandle;
+  }
+
+  if (role === 'STUDENT') {
+    const unsubscribe = onSnapshot(
+      query(
+        collection(db, 'students'),
+        where('orgId', '==', orgId),
+        where('userId', '==', userId)
+      ),
+      snapshot => {
+        const records = snapshot.docs.map(document => document.data() as Student);
+        onData(records, { hasMore: false, totalLoaded: records.length });
+      },
+      error => {
+        logListenerFallback('Real-time student-owned record', error);
+        onData([], { hasMore: false, totalLoaded: 0 });
+      }
+    );
+    return { ...fallbackHandle, unsubscribe };
+  }
+
+  const linkedIds = [...new Set(linkedStudentIds.filter(Boolean))];
+  if (role !== 'PARENT' || linkedIds.length === 0) {
+    onData([], { hasMore: false, totalLoaded: 0 });
+    return fallbackHandle;
+  }
+
+  const records = new Map<string, Student>();
+  const emit = () => onData([...records.values()], { hasMore: false, totalLoaded: records.size });
+  const unsubscribers = linkedIds.map(studentId =>
+    onSnapshot(
+      doc(db, 'students', studentId),
+      snapshot => {
+        if (snapshot.exists()) {
+          const student = snapshot.data() as Student;
+          if (student.orgId === orgId && student.id === studentId) records.set(studentId, student);
+          else records.delete(studentId);
+        } else {
+          records.delete(studentId);
+        }
+        emit();
+      },
+      error => {
+        logListenerFallback('Real-time parent-linked student record', error);
+        records.delete(studentId);
+        emit();
+      }
+    )
+  );
+  return {
+    ...fallbackHandle,
+    unsubscribe: () => unsubscribers.forEach(unsubscribe => unsubscribe())
+  };
+}
+
 export function subscribeToBatches(onData: (batches: Batch[]) => void, orgId?: string) {
   try {
     if (shouldUseMockFallbackOnly()) {
@@ -574,6 +766,20 @@ export function subscribeInvoicesPaginated(
   }
 }
 
+export function subscribeInvoicesForStudents(
+  onData: (invoices: FeeInvoice[]) => void,
+  orgId: string,
+  studentIds: string[]
+): () => void {
+  return subscribeToStudentScopedCollection(
+    'invoices',
+    orgId,
+    studentIds,
+    MOCK_INVOICES,
+    onData
+  );
+}
+
 export function subscribeToPaymentSubmissions(
   onData: (submissions: PaymentSubmission[]) => void,
   orgId: string
@@ -683,6 +889,20 @@ export function subscribeAttendancePaginated(
     onData(fallback, { hasMore: false, totalLoaded: fallback.length });
     return fallbackHandle;
   }
+}
+
+export function subscribeAttendanceForStudents(
+  onData: (records: AttendanceRecord[]) => void,
+  orgId: string,
+  studentIds: string[]
+): () => void {
+  return subscribeToStudentScopedCollection(
+    'attendance',
+    orgId,
+    studentIds,
+    MOCK_ATTENDANCE,
+    onData
+  );
 }
 
 export function subscribeToExams(onData: (exams: Exam[]) => void, orgId?: string) {
@@ -1120,8 +1340,16 @@ export async function persistAuditLogToFirestore(entry: AuditLogEntry): Promise<
  * in `firestore.indexes.json`), reversed so the UI receives chronological order
  * — the same pattern as `subscribeToChatMessages` / `subscribeToAuditLogs`.
  */
-export function subscribeToInquiries(onData: (inquiries: Inquiry[]) => void, orgId?: string) {
+export function subscribeToInquiries(
+  onData: (inquiries: Inquiry[]) => void,
+  orgId?: string,
+  canReadLeads = false
+) {
   try {
+    if (!canReadLeads) {
+      onData([]);
+      return () => {};
+    }
     if (shouldUseMockFallbackOnly()) {
       const fallback = developmentFallback(MOCK_INQUIRIES, orgId);
       onData(fallback);
@@ -1182,37 +1410,61 @@ export async function deleteInquiryFromFirestore(inquiryId: string): Promise<voi
  * `firestore.indexes.json`), reversed to chronological — same shape as
  * `subscribeToInquiries`.
  */
-export function subscribeToLeaveRequests(onData: (requests: LeaveRequest[]) => void, orgId?: string) {
+export function subscribeToLeaveRequests(
+  onData: (requests: LeaveRequest[]) => void,
+  orgId: string | undefined,
+  role: UserRole,
+  userId: string
+) {
   try {
+    const deskAccess = role === 'PLATFORM_OWNER' || role === 'CENTER_ADMIN' || role === 'STAFF';
+    const fullBoardAccess = deskAccess || role === 'TEACHER';
+    if (!fullBoardAccess && (!orgId || (role !== 'STUDENT' && role !== 'PARENT'))) {
+      onData([]);
+      return () => {};
+    }
+    const ownRequests = (requests: LeaveRequest[]) =>
+      fullBoardAccess ? requests : requests.filter(request => request.requestedByUserId === userId);
+
     if (shouldUseMockFallbackOnly()) {
-      const fallback = developmentFallback(MOCK_LEAVE_REQUESTS, orgId);
+      const fallback = ownRequests(developmentFallback(MOCK_LEAVE_REQUESTS, orgId));
       onData(fallback);
       return () => {};
     }
-    const targetRef = orgId
-      ? query(
-          collection(db, 'leaveRequests'),
+    const baseQuery = orgId
+      ? [
           where('orgId', '==', orgId),
+          ...(!fullBoardAccess ? [where('requestedByUserId', '==', userId)] : []),
           orderBy('createdAtMs', 'desc'),
           limit(500)
-        )
-      : query(collection(db, 'leaveRequests'), orderBy('createdAtMs', 'desc'), limit(500));
+        ]
+      : [
+          ...(!fullBoardAccess ? [where('requestedByUserId', '==', userId)] : []),
+          orderBy('createdAtMs', 'desc'),
+          limit(500)
+        ];
+    const targetRef = query(
+      collection(db, 'leaveRequests'),
+      ...baseQuery
+    );
     return onSnapshot(
       targetRef,
       (snapshot) => {
         if (!snapshot.empty) {
-          onData(snapshot.docs.map(d => d.data() as LeaveRequest).reverse());
+          onData(ownRequests(snapshot.docs.map(d => d.data() as LeaveRequest).reverse()));
         } else {
-          onData(developmentFallback(MOCK_LEAVE_REQUESTS, orgId));
+          onData(ownRequests(developmentFallback(MOCK_LEAVE_REQUESTS, orgId)));
         }
       },
       (error) => {
         logListenerFallback('Real-time leave requests', error);
-        onData(developmentFallback(MOCK_LEAVE_REQUESTS, orgId));
+        onData(ownRequests(developmentFallback(MOCK_LEAVE_REQUESTS, orgId)));
       }
     );
   } catch (e) {
-    const fallback = developmentFallback(MOCK_LEAVE_REQUESTS, orgId);
+    const fallback = role === 'PLATFORM_OWNER' || role === 'CENTER_ADMIN' || role === 'STAFF' || role === 'TEACHER'
+      ? developmentFallback(MOCK_LEAVE_REQUESTS, orgId)
+      : developmentFallback(MOCK_LEAVE_REQUESTS, orgId).filter(request => request.requestedByUserId === userId);
     if (import.meta.env.DEV) console.error('Could not start leaveRequests listener:', e);
     onData(fallback);
     return () => {};
@@ -1246,37 +1498,58 @@ export async function deleteLeaveRequestFromFirestore(requestId: string): Promis
  */
 export function subscribeToTeacherAttendance(
   onData: (records: TeacherAttendance[]) => void,
-  orgId?: string
+  orgId: string | undefined,
+  role: UserRole,
+  teacherId?: string
 ) {
   try {
-    if (shouldUseMockFallbackOnly()) {
-      onData(developmentFallback(MOCK_TEACHER_ATTENDANCE, orgId));
+    const deskAccess = role === 'PLATFORM_OWNER' || role === 'CENTER_ADMIN' || role === 'STAFF';
+    const teacherAccess = role === 'TEACHER' && Boolean(orgId && teacherId);
+    if (!deskAccess && !teacherAccess) {
+      onData([]);
       return () => {};
     }
-    const targetRef = orgId
+    const ownRecords = (records: TeacherAttendance[]) =>
+      deskAccess ? records : records.filter(record => record.teacherId === teacherId);
+
+    if (shouldUseMockFallbackOnly()) {
+      onData(ownRecords(developmentFallback(MOCK_TEACHER_ATTENDANCE, orgId)));
+      return () => {};
+    }
+    const targetRef = teacherAccess
       ? query(
           collection(db, 'teacherAttendance'),
           where('orgId', '==', orgId),
+          where('teacherId', '==', teacherId),
           orderBy('date', 'desc'),
           limit(1000)
         )
-      : query(collection(db, 'teacherAttendance'), orderBy('date', 'desc'), limit(1000));
+      : orgId
+        ? query(
+            collection(db, 'teacherAttendance'),
+            where('orgId', '==', orgId),
+            orderBy('date', 'desc'),
+            limit(1000)
+          )
+        : query(collection(db, 'teacherAttendance'), orderBy('date', 'desc'), limit(1000));
     return onSnapshot(
       targetRef,
       (snapshot) => {
         if (!snapshot.empty) {
-          onData(snapshot.docs.map(d => d.data() as TeacherAttendance));
+          onData(ownRecords(snapshot.docs.map(d => d.data() as TeacherAttendance)));
         } else {
-          onData(developmentFallback(MOCK_TEACHER_ATTENDANCE, orgId));
+          onData(ownRecords(developmentFallback(MOCK_TEACHER_ATTENDANCE, orgId)));
         }
       },
       (error) => {
         logListenerFallback('Real-time teacher attendance', error);
-        onData(developmentFallback(MOCK_TEACHER_ATTENDANCE, orgId));
+        onData(ownRecords(developmentFallback(MOCK_TEACHER_ATTENDANCE, orgId)));
       }
     );
   } catch (e) {
-    const fallback = developmentFallback(MOCK_TEACHER_ATTENDANCE, orgId);
+    const fallback = (role === 'PLATFORM_OWNER' || role === 'CENTER_ADMIN' || role === 'STAFF')
+      ? developmentFallback(MOCK_TEACHER_ATTENDANCE, orgId)
+      : developmentFallback(MOCK_TEACHER_ATTENDANCE, orgId).filter(record => record.teacherId === teacherId);
     if (import.meta.env.DEV) console.error('Could not start teacherAttendance listener:', e);
     onData(fallback);
     return () => {};
@@ -1307,36 +1580,60 @@ export async function deleteTeacherAttendanceFromFirestore(recordId: string): Pr
  * Salary slips, newest issued first (requires the `salarySlips` composite
  * index: orgId ASC, createdAtMs DESC) — same shape as the leave listener.
  */
-export function subscribeToSalarySlips(onData: (slips: SalarySlip[]) => void, orgId?: string) {
+export function subscribeToSalarySlips(
+  onData: (slips: SalarySlip[]) => void,
+  orgId: string | undefined,
+  role: UserRole,
+  teacherId?: string
+) {
   try {
-    if (shouldUseMockFallbackOnly()) {
-      onData(developmentFallback(MOCK_SALARY_SLIPS, orgId));
+    const deskAccess = role === 'PLATFORM_OWNER' || role === 'CENTER_ADMIN' || role === 'STAFF';
+    const teacherAccess = role === 'TEACHER' && Boolean(orgId && teacherId);
+    if (!deskAccess && !teacherAccess) {
+      onData([]);
       return () => {};
     }
-    const targetRef = orgId
+    const ownSlips = (slips: SalarySlip[]) =>
+      deskAccess ? slips : slips.filter(slip => slip.teacherId === teacherId);
+
+    if (shouldUseMockFallbackOnly()) {
+      onData(ownSlips(developmentFallback(MOCK_SALARY_SLIPS, orgId)));
+      return () => {};
+    }
+    const targetRef = teacherAccess
       ? query(
           collection(db, 'salarySlips'),
           where('orgId', '==', orgId),
+          where('teacherId', '==', teacherId),
           orderBy('createdAtMs', 'desc'),
           limit(500)
         )
-      : query(collection(db, 'salarySlips'), orderBy('createdAtMs', 'desc'), limit(500));
+      : orgId
+        ? query(
+            collection(db, 'salarySlips'),
+            where('orgId', '==', orgId),
+            orderBy('createdAtMs', 'desc'),
+            limit(500)
+          )
+        : query(collection(db, 'salarySlips'), orderBy('createdAtMs', 'desc'), limit(500));
     return onSnapshot(
       targetRef,
       (snapshot) => {
         if (!snapshot.empty) {
-          onData(snapshot.docs.map(d => d.data() as SalarySlip));
+          onData(ownSlips(snapshot.docs.map(d => d.data() as SalarySlip)));
         } else {
-          onData(developmentFallback(MOCK_SALARY_SLIPS, orgId));
+          onData(ownSlips(developmentFallback(MOCK_SALARY_SLIPS, orgId)));
         }
       },
       (error) => {
         logListenerFallback('Real-time salary slips', error);
-        onData(developmentFallback(MOCK_SALARY_SLIPS, orgId));
+        onData(ownSlips(developmentFallback(MOCK_SALARY_SLIPS, orgId)));
       }
     );
   } catch (e) {
-    const fallback = developmentFallback(MOCK_SALARY_SLIPS, orgId);
+    const fallback = (role === 'PLATFORM_OWNER' || role === 'CENTER_ADMIN' || role === 'STAFF')
+      ? developmentFallback(MOCK_SALARY_SLIPS, orgId)
+      : developmentFallback(MOCK_SALARY_SLIPS, orgId).filter(slip => slip.teacherId === teacherId);
     if (import.meta.env.DEV) console.error('Could not start salarySlips listener:', e);
     onData(fallback);
     return () => {};
@@ -1866,7 +2163,21 @@ export async function deleteExamFromFirestore(examId: string): Promise<void> {
   }
 }
 
-export function subscribeToExamResults(onData: (results: ExamResult[]) => void, orgId?: string) {
+export function subscribeToExamResults(
+  onData: (results: ExamResult[]) => void,
+  orgId?: string,
+  studentIds?: string[]
+) {
+  if (studentIds !== undefined) {
+    return subscribeToStudentScopedCollection(
+      'examResults',
+      orgId || '',
+      studentIds,
+      MOCK_EXAM_RESULTS,
+      onData
+    );
+  }
+
   try {
     const targetRef = orgId
       ? query(collection(db, 'examResults'), where('orgId', '==', orgId), limit(500))
@@ -2374,5 +2685,332 @@ export async function deleteEmailInvite(email: string): Promise<void> {
     await deleteDoc(doc(db, 'email_invites', cleanEmail));
   } catch (error) {
     console.warn(`Could not delete email invite (${cleanEmail}):`, error);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// TEST STUDIO: Question Bank, Test Papers & Online Attempts
+// ---------------------------------------------------------------------------
+
+export function subscribeToQuestions(onData: (items: QuestionItem[]) => void, orgId?: string) {
+  try {
+    if (shouldUseMockFallbackOnly()) {
+      onData(readLocalDemoRecords<QuestionItem>('vidyaos_questions', orgId));
+      return () => {};
+    }
+    const targetRef = orgId
+      ? query(collection(db, 'questions'), where('orgId', '==', orgId), limit(300))
+      : query(collection(db, 'questions'), limit(300));
+    return onSnapshot(
+      targetRef,
+      (snapshot) => {
+        onData(snapshot.docs.map(d => d.data() as QuestionItem));
+      },
+      (error) => {
+        logListenerFallback('Real-time questions', error);
+        onData([]);
+      }
+    );
+  } catch (e) {
+    if (import.meta.env.DEV) console.error('Could not start questions listener:', e);
+    onData([]);
+    return () => {};
+  }
+}
+
+export async function persistQuestionToFirestore(item: QuestionItem): Promise<void> {
+  if (shouldUseMockFallbackOnly()) return;
+  try {
+    await setDoc(doc(db, 'questions', item.id), cleanFirestoreData(item));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `questions/${item.id}`);
+  }
+}
+
+export async function deleteQuestionFromFirestore(questionId: string): Promise<void> {
+  if (shouldUseMockFallbackOnly()) return;
+  try {
+    await deleteDoc(doc(db, 'questions', questionId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `questions/${questionId}`);
+  }
+}
+
+export function subscribeToTestPapers(onData: (papers: TestPaper[]) => void, orgId?: string) {
+  try {
+    if (shouldUseMockFallbackOnly()) {
+      onData(readLocalDemoRecords<TestPaper>('vidyaos_test_papers', orgId));
+      return () => {};
+    }
+    const targetRef = orgId
+      ? query(collection(db, 'testPapers'), where('orgId', '==', orgId), limit(150))
+      : query(collection(db, 'testPapers'), limit(150));
+    return onSnapshot(
+      targetRef,
+      (snapshot) => {
+        onData(snapshot.docs.map(d => d.data() as TestPaper));
+      },
+      (error) => {
+        logListenerFallback('Real-time testPapers', error);
+        onData([]);
+      }
+    );
+  } catch (e) {
+    if (import.meta.env.DEV) console.error('Could not start testPapers listener:', e);
+    onData([]);
+    return () => {};
+  }
+}
+
+export async function persistTestPaperToFirestore(paper: TestPaper): Promise<void> {
+  if (shouldUseMockFallbackOnly()) return;
+  try {
+    await setDoc(doc(db, 'testPapers', paper.id), cleanFirestoreData(paper));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `testPapers/${paper.id}`);
+  }
+}
+
+export async function deleteTestPaperFromFirestore(paperId: string): Promise<void> {
+  if (shouldUseMockFallbackOnly()) return;
+  try {
+    await deleteDoc(doc(db, 'testPapers', paperId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `testPapers/${paperId}`);
+  }
+}
+
+export function subscribeToTestAttempts(
+  onData: (attempts: TestAttempt[]) => void,
+  orgId?: string,
+  studentIds?: string[]
+) {
+  if (studentIds !== undefined) {
+    return subscribeToStudentScopedCollection(
+      'testAttempts',
+      orgId || '',
+      studentIds,
+      [],
+      onData
+    );
+  }
+
+  try {
+    if (shouldUseMockFallbackOnly()) {
+      onData([]);
+      return () => {};
+    }
+    const targetRef = orgId
+      ? query(collection(db, 'testAttempts'), where('orgId', '==', orgId), limit(300))
+      : query(collection(db, 'testAttempts'), limit(300));
+    return onSnapshot(
+      targetRef,
+      (snapshot) => {
+        onData(snapshot.docs.map(d => d.data() as TestAttempt));
+      },
+      (error) => {
+        logListenerFallback('Real-time testAttempts', error);
+        onData([]);
+      }
+    );
+  } catch (e) {
+    if (import.meta.env.DEV) console.error('Could not start testAttempts listener:', e);
+    onData([]);
+    return () => {};
+  }
+}
+
+export async function persistTestAttemptToFirestore(attempt: TestAttempt): Promise<void> {
+  if (shouldUseMockFallbackOnly()) return;
+  try {
+    await setDoc(doc(db, 'testAttempts', attempt.id), cleanFirestoreData(attempt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `testAttempts/${attempt.id}`);
+  }
+}
+
+
+export function subscribeToExamFolders(onData: (items: ExamFolder[]) => void, orgId?: string) {
+  try {
+    if (shouldUseMockFallbackOnly()) {
+      onData(readLocalDemoRecords<ExamFolder>('vidyaos_exam_folders', orgId));
+      return () => {};
+    }
+    const targetRef = orgId
+      ? query(collection(db, 'examFolders'), where('orgId', '==', orgId), limit(300))
+      : query(collection(db, 'examFolders'), limit(300));
+    return onSnapshot(targetRef, (snapshot) => {
+      onData(snapshot.docs.map(d => d.data() as ExamFolder));
+    }, (error) => { logListenerFallback('Real-time examFolders', error); onData([]); });
+  } catch (e) { if (import.meta.env.DEV) console.error('Could not start examFolders listener:', e); onData([]); return () => {}; }
+}
+
+export async function persistExamFolderToFirestore(item: ExamFolder): Promise<void> {
+  if (shouldUseMockFallbackOnly()) {
+    updateLocalDemoRecord('vidyaos_exam_folders', item);
+    return;
+  }
+  try { await setDoc(doc(db, 'examFolders', item.id), cleanFirestoreData(item)); }
+  catch (error) { handleFirestoreError(error, OperationType.WRITE, `examFolders/${item.id}`); }
+}
+
+export async function deleteExamFolderFromFirestore(folderId: string): Promise<void> {
+  if (shouldUseMockFallbackOnly()) {
+    removeLocalDemoRecord('vidyaos_exam_folders', folderId);
+    return;
+  }
+  try { await deleteDoc(doc(db, 'examFolders', folderId)); }
+  catch (error) { handleFirestoreError(error, OperationType.DELETE, `examFolders/${folderId}`); }
+}
+
+export function subscribeToExamDocuments(onData: (items: ExamDocument[]) => void, orgId?: string) {
+  try {
+    if (shouldUseMockFallbackOnly()) {
+      onData(readLocalDemoRecords<ExamDocument>('vidyaos_exam_documents', orgId));
+      return () => {};
+    }
+    const targetRef = orgId
+      ? query(collection(db, 'examDocuments'), where('orgId', '==', orgId), limit(500))
+      : query(collection(db, 'examDocuments'), limit(500));
+    return onSnapshot(targetRef, (snapshot) => {
+      onData(snapshot.docs.map(d => d.data() as ExamDocument));
+    }, (error) => { logListenerFallback('Real-time examDocuments', error); onData([]); });
+  } catch (e) { if (import.meta.env.DEV) console.error('Could not start examDocuments listener:', e); onData([]); return () => {}; }
+}
+
+export async function persistExamDocumentToFirestore(item: ExamDocument): Promise<void> {
+  try { await setDoc(doc(db, 'examDocuments', item.id), cleanFirestoreData(item)); }
+  catch (error) { handleFirestoreError(error, OperationType.WRITE, `examDocuments/${item.id}`); }
+}
+
+export async function deleteExamDocumentFromFirestore(docId: string): Promise<void> {
+  try { await deleteDoc(doc(db, 'examDocuments', docId)); }
+  catch (error) { handleFirestoreError(error, OperationType.DELETE, `examDocuments/${docId}`); }
+}
+
+
+export function subscribeToDocumentChunks(onData: (items: DocumentChunk[]) => void, orgId?: string) {
+  try {
+    if (shouldUseMockFallbackOnly()) { onData([]); return () => {}; }
+    const targetRef = orgId
+      ? query(collection(db, 'documentChunks'), where('orgId', '==', orgId), limit(1000))
+      : query(collection(db, 'documentChunks'), limit(1000));
+    return onSnapshot(targetRef, (snapshot) => {
+      onData(snapshot.docs.map(d => d.data() as DocumentChunk));
+    }, (error) => { logListenerFallback('Real-time documentChunks', error); onData([]); });
+  } catch (e) { if (import.meta.env.DEV) console.error('Could not start documentChunks listener:', e); onData([]); return () => {}; }
+}
+
+export async function persistDocumentChunkToFirestore(item: DocumentChunk): Promise<void> {
+  try { await setDoc(doc(db, 'documentChunks', item.id), cleanFirestoreData(item)); }
+  catch (error) { handleFirestoreError(error, OperationType.WRITE, `documentChunks/${item.id}`); }
+}
+
+export async function deleteDocumentChunkFromFirestore(chunkId: string): Promise<void> {
+  try { await deleteDoc(doc(db, 'documentChunks', chunkId)); }
+  catch (error) { handleFirestoreError(error, OperationType.DELETE, `documentChunks/${chunkId}`); }
+}
+
+
+export async function fetchDocumentChunksByOrg(orgId: string): Promise<DocumentChunk[]> {
+  try {
+    const q = query(collection(db, 'documentChunks'), where('orgId', '==', orgId), limit(1000));
+    const snap = await getDocs(q);
+    return snap.docs.map(d => d.data() as DocumentChunk);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, 'documentChunks');
+    return [];
+  }
+}
+
+
+export function subscribeToTestSeries(onData: (items: TestSeries[]) => void, orgId?: string) {
+  try {
+    if (shouldUseMockFallbackOnly()) {
+      onData(readLocalDemoRecords<TestSeries>('vidyaos_test_series', orgId));
+      return () => {};
+    }
+    const targetRef = orgId
+      ? query(collection(db, 'testSeries'), where('orgId', '==', orgId), limit(300))
+      : query(collection(db, 'testSeries'), limit(300));
+    return onSnapshot(targetRef, (snapshot) => { onData(snapshot.docs.map(d => d.data() as TestSeries)); },
+      (error) => { logListenerFallback('Real-time testSeries', error); onData([]); });
+  } catch (e) { if (import.meta.env.DEV) console.error('Could not start testSeries listener:', e); onData([]); return () => {}; }
+}
+export async function persistTestSeriesToFirestore(item: TestSeries): Promise<void> {
+  if (shouldUseMockFallbackOnly()) return;
+  try { await setDoc(doc(db, 'testSeries', item.id), cleanFirestoreData(item)); }
+  catch (error) { handleFirestoreError(error, OperationType.WRITE, `testSeries/${item.id}`); }
+}
+export async function deleteTestSeriesFromFirestore(id: string): Promise<void> {
+  if (shouldUseMockFallbackOnly()) return;
+  try { await deleteDoc(doc(db, 'testSeries', id)); }
+  catch (error) { handleFirestoreError(error, OperationType.DELETE, `testSeries/${id}`); }
+}
+
+
+export async function persistExamEventToFirestore(event: any): Promise<boolean> {
+  if (shouldUseMockFallbackOnly()) return false;
+  try { await setDoc(doc(db, 'examEvents', event.id), event); return true; }
+  catch (error) { handleFirestoreError(error, OperationType.WRITE, `examEvents/${event.id}`); return false; }
+}
+
+export async function persistExamSessionToFirestore(item: ExamSession): Promise<void> {
+  if (shouldUseMockFallbackOnly()) return;
+  try { await setDoc(doc(db, 'examSessions', item.id), cleanFirestoreData(item), { merge: true }); }
+  catch (error) { handleFirestoreError(error, OperationType.WRITE, `examSessions/${item.id}`); }
+}
+
+export async function fetchExamSessionById(sessionId: string): Promise<ExamSession | null> {
+  try {
+    const snap = await getDoc(doc(db, 'examSessions', sessionId));
+    return snap.exists() ? (snap.data() as ExamSession) : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `examSessions/${sessionId}`);
+    return null;
+  }
+}
+
+export function subscribeToExamSessions(onData: (items: ExamSession[]) => void, orgId?: string) {
+  try {
+    if (shouldUseMockFallbackOnly()) { onData([]); return () => {}; }
+    const targetRef = orgId
+      ? query(collection(db, 'examSessions'), where('orgId', '==', orgId), limit(300))
+      : query(collection(db, 'examSessions'), limit(300));
+    return onSnapshot(targetRef, (snapshot) => {
+      onData(snapshot.docs.map(d => d.data() as ExamSession));
+    }, (error) => { logListenerFallback('Real-time examSessions', error); onData([]); });
+  } catch (e) {
+    if (import.meta.env.DEV) console.error('Could not start examSessions listener:', e);
+    onData([]);
+    return () => {};
+  }
+}
+
+
+export async function deleteDocumentChunksByDocumentId(documentId: string, orgId: string): Promise<void> {
+  try {
+    const q = query(collection(db, 'documentChunks'), where('orgId', '==', orgId), where('documentId', '==', documentId), limit(200));
+    const snap = await getDocs(q);
+    await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `documentChunks/documentId=${documentId}`);
+  }
+}
+
+
+export function subscribeToExamUsageCounters(onData: (items: any[]) => void, orgId?: string) {
+  try {
+    if (shouldUseMockFallbackOnly()) { onData([]); return () => {}; }
+    const targetRef = orgId
+      ? query(collection(db, 'usageCounters'), where('orgId', '==', orgId), limit(24))
+      : query(collection(db, 'usageCounters'), limit(24));
+    return onSnapshot(targetRef, (snapshot) => {
+      onData(snapshot.docs.map(d => d.data()));
+    }, (error) => { logListenerFallback('Real-time usageCounters', error); onData([]); });
+  } catch (e) {
+    if (import.meta.env.DEV) console.error('Could not start usageCounters listener:', e);
+    onData([]);
+    return () => {};
   }
 }

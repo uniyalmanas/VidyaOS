@@ -27,6 +27,9 @@ const ReceiptModal = lazy(() => import('./components/common/ReceiptModal').then(
 const UpiPaymentModal = lazy(() => import('./components/common/UpiPaymentModal').then(m => ({ default: m.UpiPaymentModal })));
 const WhatsAppShareModal = lazy(() => import('./components/common/WhatsAppShareModal').then(m => ({ default: m.WhatsAppShareModal })));
 const HelpSupportModal = lazy(() => import('./components/common/HelpSupportModal').then(m => ({ default: m.HelpSupportModal })));
+const PublicProductPage = lazy(() => import('./components/landing/PublicProductPage').then(m => ({ default: m.PublicProductPage })));
+
+const publicProductPaths = ['/for-learners', '/for-institutes', '/exam-paper-studio'];
 
 const PortalLoadingFallback: React.FC = () => (
   <div className="flex min-h-[50vh] items-center justify-center p-6">
@@ -117,12 +120,7 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
 
 const MainView: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('vidyaos_sidebar_open');
-      if (saved !== null) return window.innerWidth >= 768 || saved === 'true';
-      return window.innerWidth >= 768;
-    }
-    return true;
+    return typeof window === 'undefined' || window.innerWidth >= 768;
   });
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -156,23 +154,18 @@ const MainView: React.FC = () => {
   const { isAuthenticated, setShowLoginModal } = useAuth();
   const { resolvedTheme, toggleTheme, theme } = useTheme();
 
-  // Persist sidebar state
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('vidyaos_sidebar_open', String(sidebarOpen));
-    }
-  }, [sidebarOpen]);
-
-  useEffect(() => {
-    const ensureDesktopSidebarIsVisible = () => {
-      if (window.innerWidth >= 768) {
-        setSidebarOpen(true);
+    let isDesktop = window.innerWidth >= 768;
+    const syncSidebarWithViewport = () => {
+      const nextIsDesktop = window.innerWidth >= 768;
+      if (nextIsDesktop !== isDesktop) {
+        isDesktop = nextIsDesktop;
+        setSidebarOpen(nextIsDesktop);
       }
     };
 
-    ensureDesktopSidebarIsVisible();
-    window.addEventListener('resize', ensureDesktopSidebarIsVisible);
-    return () => window.removeEventListener('resize', ensureDesktopSidebarIsVisible);
+    window.addEventListener('resize', syncSidebarWithViewport);
+    return () => window.removeEventListener('resize', syncSidebarWithViewport);
   }, []);
 
   useEffect(() => {
@@ -253,7 +246,7 @@ const MainView: React.FC = () => {
 
       const validAdminTabs = [
         'overview', 'students', 'batches', 'rollover', 'attendance', 'fees',
-        'timetable', 'exams', 'assignments', 'materials', 'syllabus', 'ptm',
+        'timetable', 'exams', 'teststudio', 'assignments', 'materials', 'syllabus', 'ptm',
         'directory', 'inquiries', 'leaves', 'teachers', 'staffops', 'parents',
         'discussions', 'messages', 'announcements', 'analytics', 'finance',
         'reports', 'audit', 'settings', 'subscription'
@@ -399,7 +392,7 @@ const MainView: React.FC = () => {
     }
 
     // 7. Landing & Auth routes
-    const isLandingPath = normalizedPath === '/' || normalizedPath === '/landing' || normalizedPath === '/pricing' || normalizedPath === '/features' || normalizedPath === '/home';
+    const isLandingPath = normalizedPath === '/' || normalizedPath === '/landing' || normalizedPath === '/pricing' || normalizedPath === '/features' || normalizedPath === '/home' || publicProductPaths.includes(normalizedPath);
     const isAuthPath = normalizedPath === '/login' || normalizedPath === '/signin' || normalizedPath === '/auth';
 
     if (isLandingPath || isAuthPath) {
@@ -433,6 +426,11 @@ const MainView: React.FC = () => {
     else if (role === 'PLATFORM_OWNER') navigate('/owner');
   };
 
+  const handleOpenPaperStudio = () => {
+    switchRole('CENTER_ADMIN');
+    navigate(`/admin/${currentOrg.id || currentUser.orgId || 'org-apex'}/teststudio`);
+  };
+
   const isAuthRoute = normalizedPath === '/login' || normalizedPath === '/signin' || normalizedPath === '/auth';
 
   if (isAuthRoute) {
@@ -450,43 +448,83 @@ const MainView: React.FC = () => {
     );
   }
 
-  const isLanding = normalizedPath === '/' || normalizedPath === '/landing' || normalizedPath === '/pricing' || normalizedPath === '/features' || normalizedPath === '/home';
+  const isLanding = normalizedPath === '/' || normalizedPath === '/landing' || normalizedPath === '/pricing' || normalizedPath === '/features' || normalizedPath === '/home' || publicProductPaths.includes(normalizedPath);
 
   if (isLanding) {
+    const productPage = normalizedPath === '/for-learners'
+      ? 'learners'
+      : normalizedPath === '/for-institutes'
+        ? 'institutes'
+        : normalizedPath === '/exam-paper-studio'
+          ? 'exam-paper-studio'
+          : null;
+
     return (
       <div className="min-h-screen bg-[#F8F9FA] dark:bg-[#131314]">
         <Suspense fallback={<PortalLoadingFallback />}>
-          <LandingPage
-            onSelectRole={handleRoleSelect}
-            onEnterApp={() => {
-              if (currentUser.role === 'CENTER_ADMIN') navigate(`/admin/${currentOrg.id || currentUser.orgId || 'org-apex'}`);
-              else if (currentUser.role === 'PARENT') navigate('/parent');
-              else if (currentUser.role === 'TEACHER') navigate('/teacher');
-              else if (currentUser.role === 'STUDENT') navigate('/student');
-              else if (currentUser.role === 'PLATFORM_OWNER') navigate('/owner');
-              else navigate('/login');
-            }}
-            onOpenLogin={() => {
-              setShowLoginModal(true);
-              navigate('/login', { replace: true });
-            }}
-            onOpenArchitecture={() => setShowArchitectureModal(true)}
-            onOpenRegister={handleOpenRegister}
-          />
-          <LoginModal onOpenRegister={handleOpenRegister} />
-          <ArchitectureModal />
-          <RegisterCenterModal
-            isOpen={showRegisterModal}
-            onClose={() => setShowRegisterModal(false)}
-            initialPlanId={registerPlanId}
-          />
+          {productPage ? (
+            <PublicProductPage
+              page={productPage}
+              onSelectRole={handleRoleSelect}
+              onOpenPaperStudio={handleOpenPaperStudio}
+              onOpenLogin={() => {
+                setShowLoginModal(false);
+                navigate('/login', { replace: true });
+              }}
+              onEnterApp={() => {
+                if (currentUser.role === 'CENTER_ADMIN') navigate(`/admin/${currentOrg.id || currentUser.orgId || 'org-apex'}`);
+                else if (currentUser.role === 'PARENT') navigate('/parent');
+                else if (currentUser.role === 'TEACHER') navigate('/teacher');
+                else if (currentUser.role === 'STUDENT') navigate('/student');
+                else if (currentUser.role === 'PLATFORM_OWNER') navigate('/owner');
+                else navigate('/login');
+              }}
+              onOpenRegister={handleOpenRegister}
+            />
+          ) : (
+            <>
+              <LandingPage
+                onSelectRole={handleRoleSelect}
+                onOpenPaperStudio={handleOpenPaperStudio}
+                canLaunchPlatformOwnerDemo={currentUser.role === 'PLATFORM_OWNER'}
+                onEnterApp={() => {
+                  if (currentUser.role === 'CENTER_ADMIN') navigate(`/admin/${currentOrg.id || currentUser.orgId || 'org-apex'}`);
+                  else if (currentUser.role === 'PARENT') navigate('/parent');
+                  else if (currentUser.role === 'TEACHER') navigate('/teacher');
+                  else if (currentUser.role === 'STUDENT') navigate('/student');
+                  else if (currentUser.role === 'PLATFORM_OWNER') navigate('/owner');
+                  else navigate('/login');
+                }}
+                onOpenLogin={() => {
+                  setShowLoginModal(false);
+                  navigate('/login', { replace: true });
+                }}
+                onOpenArchitecture={() => setShowArchitectureModal(true)}
+                onOpenRegister={handleOpenRegister}
+              />
+              <LoginModal onOpenRegister={handleOpenRegister} />
+              <ArchitectureModal />
+              <RegisterCenterModal
+                isOpen={showRegisterModal}
+                onClose={() => setShowRegisterModal(false)}
+                initialPlanId={registerPlanId}
+              />
+            </>
+          )}
+          {productPage && (
+            <RegisterCenterModal
+              isOpen={showRegisterModal}
+              onClose={() => setShowRegisterModal(false)}
+              initialPlanId={registerPlanId}
+            />
+          )}
         </Suspense>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col overflow-x-clip bg-[var(--fb-bg-app)] text-[var(--fb-text-primary)] font-apple-text transition-colors duration-200">
+    <div className="flex min-h-screen min-w-0 flex-col overflow-x-clip bg-[var(--fb-bg-app)] text-[var(--fb-text-primary)] font-apple-text transition-colors duration-200">
       <Header
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
@@ -495,7 +533,7 @@ const MainView: React.FC = () => {
       />
 
       {/* Main role-based protected view */}
-      <div className="flex-1 flex overflow-x-clip relative">
+      <div className="flex-1 min-w-0 flex overflow-x-clip relative">
         {/* Responsive Dashboard Sidebar (Rendered on all /admin routes for Center Admin, Staff, and Platform Owners) */}
         {(currentUser.role === 'CENTER_ADMIN' || currentUser.role === 'STAFF' || (currentUser.role === 'PLATFORM_OWNER' && normalizedPath.startsWith('/admin'))) && (
           <Sidebar
@@ -515,7 +553,7 @@ const MainView: React.FC = () => {
           />
         )}
 
-        <main className="custom-scrollbar relative flex-1 overflow-y-auto pb-24 md:pb-8">
+        <main className="custom-scrollbar relative min-w-0 flex-1 overflow-y-auto pb-24 md:pb-8">
           <Suspense fallback={<PortalLoadingFallback />}>
             {currentUser.role === 'PLATFORM_OWNER' && !normalizedPath.startsWith('/admin') && (
               <ProtectedRoute allowedRoles={['PLATFORM_OWNER']}>

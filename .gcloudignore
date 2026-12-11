@@ -1,0 +1,14 @@
+.gcloudignore
+.git
+.gitignore
+.env*
+node_modules/
+**/node_modules/
+dist/
+server.bundle.mjs
+.firebase/
+coverage/
+*.log
+functions/
+services/
+test-*.ts

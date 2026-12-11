@@ -9,6 +9,7 @@ import {
   Clock,
   Award,
   FileText,
+  Sparkles,
   FolderOpen,
   ListChecks,
   UserCheck,
@@ -190,6 +191,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       items: [
         { id: 'timetable', label: 'Timetable', icon: Clock, iconColor: 'text-cyan-600 dark:text-cyan-300', iconBg: 'bg-cyan-500/15', tabBg: 'bg-cyan-50/75 border-cyan-200/60 hover:bg-cyan-100/80 dark:bg-cyan-950/25 dark:border-cyan-800/35 dark:hover:bg-cyan-950/45' },
         { id: 'exams', label: 'Exams & Marks', icon: Award, iconColor: 'text-fuchsia-600 dark:text-fuchsia-300', iconBg: 'bg-fuchsia-500/15', tabBg: 'bg-fuchsia-50/75 border-fuchsia-200/60 hover:bg-fuchsia-100/80 dark:bg-fuchsia-950/25 dark:border-fuchsia-800/35 dark:hover:bg-fuchsia-950/45' },
+        { id: 'teststudio', label: 'Test Studio', icon: Sparkles, iconColor: 'text-orange-600 dark:text-orange-300', iconBg: 'bg-orange-500/15', tabBg: 'bg-orange-50/75 border-orange-200/60 hover:bg-orange-100/80 dark:bg-orange-950/25 dark:border-orange-800/35 dark:hover:bg-orange-950/45' },
         { id: 'assignments', label: 'Homework', icon: FileText, iconColor: 'text-purple-600 dark:text-purple-300', iconBg: 'bg-purple-500/15', tabBg: 'bg-purple-50/75 border-purple-200/60 hover:bg-purple-100/80 dark:bg-purple-950/25 dark:border-purple-800/35 dark:hover:bg-purple-950/45' },
         { id: 'materials', label: 'Study Notes', icon: FolderOpen, iconColor: 'text-sky-600 dark:text-sky-300', iconBg: 'bg-sky-500/15', tabBg: 'bg-sky-50/75 border-sky-200/60 hover:bg-sky-100/80 dark:bg-sky-950/25 dark:border-sky-800/35 dark:hover:bg-sky-950/45' },
         { id: 'syllabus', label: 'Syllabus', icon: ListChecks, iconColor: 'text-emerald-600 dark:text-emerald-300', iconBg: 'bg-emerald-500/15', tabBg: 'bg-emerald-50/75 border-emerald-200/60 hover:bg-emerald-100/80 dark:bg-emerald-950/25 dark:border-emerald-800/35 dark:hover:bg-emerald-950/45' }
@@ -374,7 +376,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                       isCollapsed ? 'md:justify-center md:px-2 md:py-2 md:space-x-0' : ''
                     } ${
                       isActive
-                        ? 'bg-[var(--fb-primary)] border-transparent font-semibold text-white shadow-md shadow-blue-600/25'
+                      ? 'vidya-active-nav bg-[var(--fb-primary)] border-transparent font-semibold text-white shadow-md shadow-blue-600/20'
                         : `${item.tabBg || 'bg-slate-50/80 border-slate-200/60 hover:bg-slate-100/90 dark:bg-slate-900/40 dark:border-slate-800/40 dark:hover:bg-slate-800/60'} text-[#1E293B] dark:text-[#E2E8F0] font-semibold`
                     }`}
                   >

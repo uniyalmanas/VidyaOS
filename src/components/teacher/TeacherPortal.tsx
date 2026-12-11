@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from '../../context/RouterContext';
-import { useApp } from '../../context/AppContext';
+import { useApp, useAcademics } from '../../context/AppContext';
 import { getIndiaDateString } from '../../lib/date';
 import {
   Calendar,
@@ -28,7 +28,8 @@ import {
   Edit2,
   Video,
   MessageCircle,
-  Inbox
+  Inbox,
+  FileText
 } from 'lucide-react';
 import { AttendanceStatus, TimetableSlot } from '../../types';
 import {
@@ -50,6 +51,7 @@ import { TeacherLeaveBoard } from '../leaves/TeacherLeaveBoard';
 import { MyDayPanel } from '../staffops/MyDayPanel';
 import { SyllabusTracker } from '../syllabus/SyllabusTracker';
 import { TeacherPtmDiary } from '../ptm/TeacherPtmDiary';
+import { TestStudioModule } from './TestStudioModule';
 import { motion, AnimatePresence } from 'motion/react';
 import { easings } from '../../lib/motion';
 import { selectTeacherBatches, filterToBatches } from '../../lib/teacherScope';
@@ -81,12 +83,14 @@ export const TeacherPortal: React.FC = () => {
     showToast,
     mobileViewActive
   } = useApp();
+  const { testAttempts } = useAcademics();
 
   type TeacherTab =
     | 'overview'
     | 'myday'
     | 'attendance'
     | 'marks'
+    | 'tests'
     | 'assignments'
     | 'timetable'
     | 'syllabus'
@@ -98,6 +102,7 @@ export const TeacherPortal: React.FC = () => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
       if (path.includes('/marks')) return 'marks';
+      if (path.includes('/tests')) return 'tests';
       if (path.includes('/assignments')) return 'assignments';
       if (path.includes('/timetable')) return 'timetable';
       if (path.includes('/requests') || path.includes('/leaves')) return 'requests';
@@ -115,6 +120,8 @@ export const TeacherPortal: React.FC = () => {
     const path = currentPath.toLowerCase();
     if (path.includes('/marks') && activeTab !== 'marks') {
       setActiveTab('marks');
+    } else if (path.includes('/tests') && activeTab !== 'tests') {
+      setActiveTab('tests');
     } else if (path.includes('/assignments') && activeTab !== 'assignments') {
       setActiveTab('assignments');
     } else if (path.includes('/timetable') && activeTab !== 'timetable') {
@@ -541,6 +548,7 @@ export const TeacherPortal: React.FC = () => {
           { id: 'myday', label: 'My Day & Salary', icon: CalendarCheck, color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/12' },
           { id: 'attendance', label: '1-Tap Attendance', icon: Calendar, color: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-500/12' },
           { id: 'marks', label: 'Enter Test Marks', icon: Award, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/12' },
+          { id: 'tests', label: 'Test & Notes Studio', icon: FileText, color: 'text-orange-600 dark:text-orange-400', bg: 'bg-orange-500/12', badge: testAttempts.filter(a => a.status === 'submitted').length > 0 ? testAttempts.filter(a => a.status === 'submitted').length : undefined },
           { id: 'assignments', label: 'Homework & Notes', icon: BookOpen, color: 'text-violet-600 dark:text-violet-400', bg: 'bg-violet-500/12' },
           { id: 'timetable', label: 'My Timetable', icon: Clock, color: 'text-cyan-600 dark:text-cyan-400', bg: 'bg-cyan-500/12' },
           { id: 'syllabus', label: 'Syllabus Tracker', icon: ListChecks, color: 'text-teal-600 dark:text-teal-400', bg: 'bg-teal-500/12' },
@@ -1247,6 +1255,13 @@ export const TeacherPortal: React.FC = () => {
       )}
 
       {/* TAB 3: HOMEWORK & NOTES */}
+      {activeTab === 'tests' && (
+        <TestStudioModule
+          myBatches={myBatches}
+          teacherId={myTeacherRecord?.id || currentUser.id}
+        />
+      )}
+
       {activeTab === 'assignments' && !hasBatches && noBatchesCard}
       {activeTab === 'assignments' && hasBatches && (
         <ConsoleCard

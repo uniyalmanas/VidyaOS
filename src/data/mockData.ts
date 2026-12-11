@@ -380,7 +380,8 @@ export const MOCK_STUDENTS: Student[] = [
       motherPhone: '+91 98371 99888',
       parentUserId: 'user-parent-rajesh'
     },
-    status: 'active'
+    status: 'active',
+    userId: 'user-stud-rahul'
   },
   {
     id: 'stud-priya-8',
@@ -972,6 +973,7 @@ export const MOCK_EXAMS: Exam[] = [
 export const MOCK_EXAM_RESULTS: ExamResult[] = [
   {
     id: 'res-1',
+    orgId: 'org-apex',
     examId: 'exam-c10-math-diag',
     studentId: 'stud-rahul-10',
     marksObtained: 44,
@@ -983,6 +985,7 @@ export const MOCK_EXAM_RESULTS: ExamResult[] = [
   },
   {
     id: 'res-2',
+    orgId: 'org-apex',
     examId: 'exam-c10-math-diag',
     studentId: 'stud-aarav-10',
     marksObtained: 47,
@@ -994,6 +997,7 @@ export const MOCK_EXAM_RESULTS: ExamResult[] = [
   },
   {
     id: 'res-3',
+    orgId: 'org-apex',
     examId: 'exam-c10-math-diag',
     studentId: 'stud-sneha-10',
     marksObtained: 39,
@@ -1005,6 +1009,7 @@ export const MOCK_EXAM_RESULTS: ExamResult[] = [
   },
   {
     id: 'res-4',
+    orgId: 'org-apex',
     examId: 'exam-c10-sci-mid',
     studentId: 'stud-rahul-10',
     marksObtained: 35,
@@ -1016,6 +1021,7 @@ export const MOCK_EXAM_RESULTS: ExamResult[] = [
   },
   {
     id: 'res-air-1',
+    orgId: 'org-apex',
     examId: 'exam-c10-air-mock',
     studentId: 'stud-rahul-10',
     marksObtained: 88,
@@ -1030,6 +1036,7 @@ export const MOCK_EXAM_RESULTS: ExamResult[] = [
   },
   {
     id: 'res-air-2',
+    orgId: 'org-apex',
     examId: 'exam-c10-air-mock',
     studentId: 'stud-aarav-10',
     marksObtained: 94,
@@ -1044,6 +1051,7 @@ export const MOCK_EXAM_RESULTS: ExamResult[] = [
   },
   {
     id: 'res-air-3',
+    orgId: 'org-apex',
     examId: 'exam-c10-air-mock',
     studentId: 'stud-sneha-10',
     marksObtained: 71,

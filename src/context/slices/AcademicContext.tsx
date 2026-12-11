@@ -5,8 +5,12 @@ import {
   ExamResult,
   Assignment,
   StudyMaterial,
+  QuestionItem,
+  TestPaper,
+  TestAttempt,
   TimetableSlot,
-  Organization
+  Organization,
+  User
 } from '../../types';
 import {
   MOCK_TEACHERS,
@@ -33,8 +37,17 @@ import {
   persistStudyMaterialToFirestore,
   deleteStudyMaterialFromFirestore,
   persistTimetableSlotToFirestore,
-  deleteTimetableSlotFromFirestore
+  deleteTimetableSlotFromFirestore,
+  subscribeToQuestions,
+  persistQuestionToFirestore,
+  deleteQuestionFromFirestore,
+  subscribeToTestPapers,
+  persistTestPaperToFirestore,
+  deleteTestPaperFromFirestore,
+  subscribeToTestAttempts,
+  persistTestAttemptToFirestore
 } from '../../lib/firestoreService';
+import { gradeTestAttempt } from '../../lib/testStudio';
 import { normalizeMeetUrl } from '../../lib/timetable';
 import { ExternalRankRow, mergeExternalResults } from '../../lib/exams';
 import { deleteFileFromStorage } from '../../lib/firebase';
@@ -46,6 +59,9 @@ export interface AcademicContextType {
   assignments: Assignment[];
   studyMaterials: StudyMaterial[];
   timetableSlots: TimetableSlot[];
+  questions: QuestionItem[];
+  testPapers: TestPaper[];
+  testAttempts: TestAttempt[];
   addTeacher: (teacher: Omit<Teacher, 'id' | 'orgId' | 'userId' | 'joiningDate'> & Partial<Pick<Teacher, 'userId' | 'joiningDate'>>) => Teacher;
   updateTeacher: (teacherId: string, updates: Partial<Teacher>) => void;
   deleteTeacher: (teacherId: string) => void;
@@ -61,6 +77,15 @@ export interface AcademicContextType {
   updateTimetableSlot: (slotId: string, updates: Partial<Omit<TimetableSlot, 'id' | 'orgId'>>) => void;
   deleteTimetableSlot: (slotId: string) => void;
   deduplicateTeachers: () => { removedCount: number; mergedCount: number };
+  addQuestion: (q: Omit<QuestionItem, 'id' | 'orgId' | 'createdAt'>) => QuestionItem;
+  bulkAddQuestions: (items: Omit<QuestionItem, 'id' | 'orgId' | 'createdAt'>[]) => QuestionItem[];
+  updateQuestion: (questionId: string, updates: Partial<QuestionItem>) => void;
+  deleteQuestion: (questionId: string) => void;
+  createTestPaper: (paper: Omit<TestPaper, 'id' | 'orgId' | 'createdAt'>) => TestPaper;
+  updateTestPaper: (paperId: string, updates: Partial<TestPaper>) => void;
+  deleteTestPaper: (paperId: string) => void;
+  submitTestAttempt: (paperId: string, studentId: string, answers: Record<string, string>, startedAt: string, markedForReview?: string[]) => TestAttempt | null;
+  finalizeTestAttempt: (attemptId: string, finalScore: number, teacherRemarks?: string) => void;
 }
 
 const AcademicContext = createContext<AcademicContextType | undefined>(undefined);
@@ -68,7 +93,9 @@ const AcademicContext = createContext<AcademicContextType | undefined>(undefined
 interface AcademicProviderProps {
   currentOrg: Organization;
   selectedBranchId: string;
+  currentUser: User;
   isPlatformOwner: boolean;
+  studentIds: string[];
   children: React.ReactNode;
 }
 
@@ -86,9 +113,16 @@ export function cleanAndDeduplicateTeachers(rawTeachers: Teacher[]): { cleaned: 
 export const AcademicProvider: React.FC<AcademicProviderProps> = ({
   currentOrg,
   selectedBranchId,
+  currentUser,
   isPlatformOwner,
+  studentIds,
   children
 }) => {
+  const isLearnerAccount = currentUser.role === 'STUDENT' || currentUser.role === 'PARENT';
+  const filterStudentRecords = <T extends { orgId?: string; studentId: string },>(records: T[]) =>
+    isLearnerAccount
+      ? records.filter(record => record.orgId === currentOrg.id && studentIds.includes(record.studentId))
+      : records;
   // The localStorage mirrors below are DEV-only (mock-mode convenience).
   // Production hydrates every collection from Firestore, which persists to
   // IndexedDB via the cache configured in firebase.ts — a second, unauthenticated
@@ -111,7 +145,8 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
 
   const [examResults, setExamResults] = useState<ExamResult[]>(() => {
     const saved = import.meta.env.DEV ? localStorage.getItem('vidyaos_results') : null;
-    return saved ? JSON.parse(saved) : (import.meta.env.DEV ? MOCK_EXAM_RESULTS : []);
+    const records = saved ? JSON.parse(saved) as ExamResult[] : (import.meta.env.DEV ? MOCK_EXAM_RESULTS : []);
+    return filterStudentRecords(records);
   });
 
   const [assignments, setAssignments] = useState<Assignment[]>(() => {
@@ -127,6 +162,22 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
   const [timetableSlots, setTimetableSlots] = useState<TimetableSlot[]>(() => {
     const saved = import.meta.env.DEV ? localStorage.getItem('vidyaos_timetable') : null;
     return saved ? JSON.parse(saved) : (import.meta.env.DEV ? MOCK_TIMETABLE : []);
+  });
+
+  const [questions, setQuestions] = useState<QuestionItem[]>(() => {
+    const saved = import.meta.env.DEV ? localStorage.getItem('vidyaos_questions') : null;
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  const [testPapers, setTestPapers] = useState<TestPaper[]>(() => {
+    const saved = import.meta.env.DEV ? localStorage.getItem('vidyaos_test_papers') : null;
+    return saved ? JSON.parse(saved) : [];
+  });
+
+  const [testAttempts, setTestAttempts] = useState<TestAttempt[]>(() => {
+    const saved = import.meta.env.DEV ? localStorage.getItem('vidyaos_test_attempts') : null;
+    const records = saved ? JSON.parse(saved) as TestAttempt[] : [];
+    return filterStudentRecords(records);
   });
 
   // DEV-only mirrors (see the note above the state declarations).
@@ -160,6 +211,21 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
     localStorage.setItem('vidyaos_timetable', JSON.stringify(timetableSlots));
   }, [timetableSlots]);
 
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    localStorage.setItem('vidyaos_questions', JSON.stringify(questions));
+  }, [questions]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    localStorage.setItem('vidyaos_test_papers', JSON.stringify(testPapers));
+  }, [testPapers]);
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    localStorage.setItem('vidyaos_test_attempts', JSON.stringify(testAttempts));
+  }, [testAttempts]);
+
   // Real-time Firestore Subscriptions
   useEffect(() => {
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
@@ -178,9 +244,10 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
       if (data) setExams(data);
     }, targetOrg);
 
+    const scopedStudentIds = isLearnerAccount ? studentIds : undefined;
     const unsubResults = subscribeToExamResults(data => {
       if (data) setExamResults(data);
-    }, targetOrg);
+    }, targetOrg, scopedStudentIds);
 
     const unsubAssignments = subscribeToAssignments(data => {
       if (data) setAssignments(data);
@@ -194,6 +261,18 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
       if (data) setTimetableSlots(data);
     }, targetOrg);
 
+    const unsubQuestions = subscribeToQuestions(data => {
+      if (data) setQuestions(data);
+    }, targetOrg);
+
+    const unsubTestPapers = subscribeToTestPapers(data => {
+      if (data) setTestPapers(data);
+    }, targetOrg);
+
+    const unsubTestAttempts = subscribeToTestAttempts(data => {
+      if (data) setTestAttempts(data);
+    }, targetOrg, scopedStudentIds);
+
     return () => {
       unsubTeachers();
       unsubExams();
@@ -201,8 +280,11 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
       unsubAssignments();
       unsubMaterials();
       unsubTimetable();
+      unsubQuestions();
+      unsubTestPapers();
+      unsubTestAttempts();
     };
-  }, [currentOrg.id, isPlatformOwner]);
+  }, [currentOrg.id, currentUser.role, isLearnerAccount, isPlatformOwner, studentIds]);
 
   // Multi-Tenant Isolation: Filtered data views
   const tenantTeachers = useMemo(() => {
@@ -216,10 +298,13 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
   }, [exams, currentOrg.id, isPlatformOwner, selectedBranchId]);
 
   const tenantExamResults = useMemo(() => {
-    if (isPlatformOwner) return examResults;
     const tenantExamIds = new Set(tenantExams.map(e => e.id));
-    return examResults.filter(r => tenantExamIds.has(r.examId));
-  }, [examResults, tenantExams, isPlatformOwner]);
+    return examResults.filter(r =>
+      tenantExamIds.has(r.examId) &&
+      (isPlatformOwner || r.orgId === currentOrg.id) &&
+      (!isLearnerAccount || studentIds.includes(r.studentId))
+    );
+  }, [examResults, tenantExams, isPlatformOwner, currentOrg.id, isLearnerAccount, studentIds]);
 
   const tenantAssignments = useMemo(() => {
     if (isPlatformOwner) return assignments;
@@ -235,6 +320,24 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
     if (isPlatformOwner) return timetableSlots;
     return timetableSlots.filter(t => t.orgId === currentOrg.id && (selectedBranchId === 'all' || t.branchId === selectedBranchId));
   }, [timetableSlots, currentOrg.id, isPlatformOwner, selectedBranchId]);
+
+  const tenantQuestions = useMemo(() => {
+    if (isLearnerAccount) return [];
+    if (isPlatformOwner) return questions;
+    return questions.filter(q => q.orgId === currentOrg.id && (selectedBranchId === 'all' || q.branchId === selectedBranchId));
+  }, [questions, currentOrg.id, isLearnerAccount, isPlatformOwner, selectedBranchId]);
+
+  const tenantTestPapers = useMemo(() => {
+    if (isPlatformOwner) return testPapers;
+    return testPapers.filter(p => p.orgId === currentOrg.id && (selectedBranchId === 'all' || p.branchId === selectedBranchId));
+  }, [testPapers, currentOrg.id, isPlatformOwner, selectedBranchId]);
+
+  const tenantTestAttempts = useMemo(() => {
+    return testAttempts.filter(a =>
+      (isPlatformOwner || a.orgId === currentOrg.id) &&
+      (!isLearnerAccount || studentIds.includes(a.studentId))
+    );
+  }, [testAttempts, currentOrg.id, isLearnerAccount, isPlatformOwner, studentIds]);
 
   const addTeacher = (data: Omit<Teacher, 'id' | 'orgId' | 'userId' | 'joiningDate'> & Partial<Pick<Teacher, 'userId' | 'joiningDate'>>): Teacher => {
     const cleanDigits = (data.phone || '').replace(/[^0-9]/g, '').slice(-10);
@@ -323,16 +426,25 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
     const exam = exams.find(e => e.id === examId);
     if (!exam) return;
 
-    const sorted = [...marksData].sort((a, b) => b.marksObtained - a.marksObtained);
+    // Merge incoming marks into existing results for this exam so a single-student
+    // auto-grade (online test) doesn't wipe other students' marks.
+    const byStudent = new Map<string, { studentId: string; marksObtained: number; remarks?: string }>();
+    examResults
+      .filter(r => r.examId === examId)
+      .forEach(r => byStudent.set(r.studentId, { studentId: r.studentId, marksObtained: r.marksObtained, remarks: r.teacherRemarks }));
+    marksData.forEach(m => byStudent.set(m.studentId, { studentId: m.studentId, marksObtained: m.marksObtained, remarks: m.remarks }));
 
-    const newResults: ExamResult[] = sorted.map((item, idx) => ({
+    const merged = Array.from(byStudent.values()).sort((a, b) => b.marksObtained - a.marksObtained);
+
+    const newResults: ExamResult[] = merged.map((item, idx) => ({
       id: `res-${examId}-${item.studentId}`,
+      orgId: exam.orgId,
       examId,
       studentId: item.studentId,
       marksObtained: item.marksObtained,
       percentage: Number(((item.marksObtained / exam.maxMarks) * 100).toFixed(1)),
       rank: idx + 1,
-      percentile: Number((((sorted.length - idx) / sorted.length) * 100).toFixed(0)),
+      percentile: Number((((merged.length - idx) / merged.length) * 100).toFixed(0)),
       teacherRemarks: item.remarks,
       status: 'graded'
     }));
@@ -354,9 +466,12 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
     if (!exam) return { updated: 0, created: 0 };
 
     const { results, updated, created } = mergeExternalResults(examResults, examId, rows);
-    setExamResults(results);
+    const scopedResults = results.map(result =>
+      result.examId === examId ? { ...result, orgId: exam.orgId } : result
+    );
+    setExamResults(scopedResults);
 
-    const examRows = results.filter(r => r.examId === examId);
+    const examRows = scopedResults.filter(r => r.examId === examId);
     persistExamResultsToFirestore(examId, examRows, currentOrg.id);
     return { updated, created };
   };
@@ -458,6 +573,144 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
     deleteTimetableSlotFromFirestore(slotId);
   };
 
+  // --- TEST STUDIO: Question Bank, Test Papers & Online Attempts ----------
+  const addQuestion = (data: Omit<QuestionItem, 'id' | 'orgId' | 'createdAt'>): QuestionItem => {
+    const newQ: QuestionItem = {
+      ...data,
+      id: `q-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      orgId: currentOrg.id,
+      createdAt: new Date().toISOString()
+    };
+    setQuestions(prev => [newQ, ...prev]);
+    persistQuestionToFirestore(newQ);
+    return newQ;
+  };
+
+  const bulkAddQuestions = (items: Omit<QuestionItem, 'id' | 'orgId' | 'createdAt'>[]): QuestionItem[] => {
+    const now = new Date().toISOString();
+    const created = items.map((item, idx) => ({
+      ...item,
+      id: `q-${Date.now().toString(36)}-${idx}-${Math.random().toString(36).slice(2, 5)}`,
+      orgId: currentOrg.id,
+      createdAt: now
+    }));
+    setQuestions(prev => [...created, ...prev]);
+    created.forEach(q => persistQuestionToFirestore(q));
+    return created;
+  };
+
+  const updateQuestion = (questionId: string, updates: Partial<QuestionItem>) => {
+    setQuestions(prev => prev.map(q => {
+      if (q.id !== questionId) return q;
+      const updated: QuestionItem = { ...q, ...updates, id: q.id, orgId: q.orgId };
+      persistQuestionToFirestore(updated);
+      return updated;
+    }));
+  };
+
+  const deleteQuestion = (questionId: string) => {
+    setQuestions(prev => prev.filter(q => q.id !== questionId));
+    deleteQuestionFromFirestore(questionId);
+  };
+
+  const createTestPaper = (data: Omit<TestPaper, 'id' | 'orgId' | 'createdAt'>): TestPaper => {
+    const newPaper: TestPaper = {
+      ...data,
+      id: `tp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      orgId: currentOrg.id,
+      createdAt: new Date().toISOString()
+    };
+    setTestPapers(prev => [newPaper, ...prev]);
+    persistTestPaperToFirestore(newPaper);
+    return newPaper;
+  };
+
+  const updateTestPaper = (paperId: string, updates: Partial<TestPaper>) => {
+    setTestPapers(prev => prev.map(p => {
+      if (p.id !== paperId) return p;
+      const updated: TestPaper = { ...p, ...updates, id: p.id, orgId: p.orgId };
+      persistTestPaperToFirestore(updated);
+      return updated;
+    }));
+  };
+
+  const deleteTestPaper = (paperId: string) => {
+    setTestPapers(prev => prev.filter(p => p.id !== paperId));
+    deleteTestPaperFromFirestore(paperId);
+  };
+
+  const submitTestAttempt = (
+    paperId: string,
+    studentId: string,
+    answers: Record<string, string>,
+    startedAt: string,
+    markedForReview: string[] = []
+  ): TestAttempt | null => {
+    const paper = testPapers.find(p => p.id === paperId);
+    if (!paper) return null;
+
+    const paperQuestions = paper.questionIds
+      .map(qid => questions.find(q => q.id === qid))
+      .filter((q): q is QuestionItem => Boolean(q));
+
+    const summary = gradeTestAttempt(paperQuestions, answers);
+    const attempt: TestAttempt = {
+      id: `att-${paperId}-${studentId}`,
+      orgId: currentOrg.id,
+      testPaperId: paperId,
+      examId: paper.examId,
+      studentId,
+      answers,
+      markedForReview,
+      startedAt,
+      submittedAt: new Date().toISOString(),
+      score: summary.score,
+      maxScore: summary.maxScore || paper.totalMarks,
+      correctCount: summary.correctCount,
+      wrongCount: summary.wrongCount,
+      unansweredCount: summary.unansweredCount,
+      status: summary.needsManualReview ? 'submitted' : 'graded'
+    };
+
+    setTestAttempts(prev => {
+      const rest = prev.filter(a => a.id !== attempt.id);
+      return [attempt, ...rest];
+    });
+    persistTestAttemptToFirestore(attempt);
+
+    if (paper.examId && !summary.needsManualReview) {
+      saveExamResults(paper.examId, [
+        { studentId, marksObtained: Math.max(0, summary.score), remarks: 'Auto-graded Online Test' }
+      ]);
+    }
+
+    return attempt;
+  };
+
+  const finalizeTestAttempt = (attemptId: string, finalScore: number, teacherRemarks?: string) => {
+    const attempt = testAttempts.find(a => a.id === attemptId);
+    if (!attempt) return;
+    const paper = testPapers.find(p => p.id === attempt.testPaperId);
+    const maxScore = attempt.maxScore || paper?.totalMarks || 0;
+    const clamped = Math.max(0, Math.min(maxScore, Number(finalScore) || 0));
+
+    const updated: TestAttempt = {
+      ...attempt,
+      score: Math.round(clamped * 100) / 100,
+      status: 'graded',
+      submittedAt: attempt.submittedAt || new Date().toISOString()
+    };
+
+    setTestAttempts(prev => prev.map(a => (a.id === attemptId ? updated : a)));
+    persistTestAttemptToFirestore(updated);
+
+    if (attempt.examId) {
+      saveExamResults(attempt.examId, [
+        { studentId: attempt.studentId, marksObtained: updated.score ?? 0, remarks: teacherRemarks || 'Manually reviewed online test' }
+      ]);
+    }
+  };
+
   return (
     <AcademicContext.Provider
       value={{
@@ -467,6 +720,9 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
         assignments: tenantAssignments,
         studyMaterials: tenantStudyMaterials,
         timetableSlots: tenantTimetable,
+        questions: tenantQuestions,
+        testPapers: tenantTestPapers,
+        testAttempts: tenantTestAttempts,
         addTeacher,
         updateTeacher,
         deleteTeacher,
@@ -481,7 +737,16 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
         deleteStudyMaterial,
         addTimetableSlot,
         updateTimetableSlot,
-        deleteTimetableSlot
+        deleteTimetableSlot,
+        addQuestion,
+        bulkAddQuestions,
+        updateQuestion,
+        deleteQuestion,
+        createTestPaper,
+        updateTestPaper,
+        deleteTestPaper,
+        submitTestAttempt,
+        finalizeTestAttempt
       }}
     >
       {children}

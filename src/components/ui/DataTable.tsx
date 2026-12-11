@@ -87,7 +87,7 @@ export function DataTable<T>({
 
   return (
     <div
-      className={`overflow-hidden rounded-[var(--ui-radius-card)] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-[var(--fb-shadow-xs)] ${className}`}
+      className={`vidya-data-table overflow-hidden rounded-[12px] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-[var(--fb-shadow-xs)] ${className}`}
     >
       <div className="flex flex-col gap-3 border-b border-[var(--fb-border-subtle)] bg-[var(--fb-bg-surface)] p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:max-w-xl">

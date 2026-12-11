@@ -35,6 +35,12 @@ VITE_FIREBASE_APP_ID=your_app_id
 # Optional: Gemini AI Search Grounding (server-side /api/search-grounding)
 GEMINI_API_KEY=your_gemini_api_key
 
+# Optional server-side Firebase token verification (defaults to the web API key above)
+FIREBASE_API_KEY=your_firebase_api_key
+
+# Optional: document parsing service URL (Cloud Run)
+DOC_PARSER_URL=https://your-doc-parser-service-url
+
 # Optional: Cloud Storage / CDN base URL for static visual assets (defaults to local /images/)
 VITE_ASSET_BASE_URL=
 ```
@@ -63,6 +69,27 @@ VITE_ASSET_BASE_URL=
    ```
    Opens at `http://localhost:3000`.
 
+### Local institute showcase
+
+For a prospect walkthrough, run `npm run dev`, open the local app, and use the
+Center Admin demo shortcut on the login screen. Demo personas use the built-in
+Apex Coaching Academy sample fixtures. On the admin overview, **Reset Showcase
+Data** restores the local sample records and clears demo-only test attempts;
+the reset keeps the demo login and display preferences and does not write to
+Firebase. Use the student or parent demo shortcut to show those portals.
+In Test Studio, **Load Demo Data** adds local questions, a paper, and a series.
+Test series can also be created, published, unpublished, and deleted locally;
+these changes stay in the browser and are not written to Firebase.
+Exam Library folders can be managed locally; file upload and indexing require
+the authenticated pilot backend.
+AI generation, revision, scan, and format-analysis walkthroughs use explicitly
+labelled sample output; they do not call AI or process uploaded files. Live
+AI and document processing require the authenticated pilot backend.
+
+This is a local development showcase, not a public demo service. Do not enter
+real learner information into it. Production Firebase/Google Cloud setup is
+intentionally deferred until a pilot institute is ready.
+
 ---
 
 ## Testing & CI
@@ -82,13 +109,26 @@ VITE_ASSET_BASE_URL=
 
 ## Deployment (Firebase)
 
-1. **Build the production bundle**:
+The Express API in `server.ts` is deployed separately from Firebase Hosting. The Hosting
+configuration proxies `/api/**` to the Cloud Run service `vidyaos-api` in `asia-south1`.
+Deploy that service to the same Google Cloud project before deploying Hosting.
+
+1. **Build the web app and production API bundle**:
    ```bash
    npm run build
    ```
-2. **Deploy Hosting and Firestore Security Rules**:
+2. **Deploy the API to Cloud Run** (configure the Gemini key in Secret Manager first,
+   and grant the Cloud Run service account access to that secret):
    ```bash
-   npm run deploy
+   gcloud run deploy vidyaos-api --source . --project <your-project-id> --region asia-south1 --allow-unauthenticated --port 8080 --set-env-vars "NODE_ENV=production,FIREBASE_API_KEY=YOUR_FIREBASE_WEB_API_KEY,DOC_PARSER_URL=YOUR_DOC_PARSER_URL" --set-secrets "GEMINI_API_KEY=GEMINI_API_KEY:latest"
+   ```
+   `FIREBASE_API_KEY` is the Firebase Web API key used by the app. `DOC_PARSER_URL`
+   points to the separately deployed document parser. The API service must be
+   invokable by Firebase Hosting; its API handlers still require Firebase ID-token
+   authentication. Do not put Gemini credentials in frontend `VITE_` variables.
+3. **Deploy Hosting, Firestore rules/indexes, and Storage rules**:
+   ```bash
+   npm run deploy -- --project <your-project-id>
    # or:
-   npx firebase-tools deploy --only hosting,firestore:rules --project <your-project-id>
+   npx firebase-tools deploy --only hosting,firestore:rules,firestore:indexes,storage --project <your-project-id>
    ```

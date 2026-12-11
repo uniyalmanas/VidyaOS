@@ -24,7 +24,7 @@ export const ConsoleButton: React.FC<ConsoleButtonProps> = ({
   ...props
 }) => {
   const baseClasses =
-    'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium font-apple-text select-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary-border)] disabled:opacity-45 disabled:cursor-not-allowed transition-[color,background-color,border-color,box-shadow] duration-150';
+    'vidya-console-button inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[9px] font-semibold font-apple-text select-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary-border)] disabled:opacity-45 disabled:cursor-not-allowed transition-[color,background-color,border-color,box-shadow,transform] duration-150';
 
   const variantClasses = {
     primary:

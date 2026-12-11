@@ -83,15 +83,24 @@ export const InquiryProvider: React.FC<InquiryProviderProps> = ({
 
   // Real-time Firestore subscription — the single source of truth.
   useEffect(() => {
+    const canReadLeads =
+      currentUser.role === 'CENTER_ADMIN' ||
+      currentUser.role === 'STAFF' ||
+      currentUser.role === 'PLATFORM_OWNER';
+    if (!canReadLeads) {
+      setInquiries([]);
+      return;
+    }
+
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
     const unsub = subscribeToInquiries(data => {
       if (data) setInquiries(data);
-    }, targetOrg);
+    }, targetOrg, canReadLeads);
 
     return () => {
       unsub();
     };
-  }, [currentOrg.id, isPlatformOwner]);
+  }, [currentOrg.id, currentUser.role, isPlatformOwner]);
 
   const commit = (next: Inquiry[]) => {
     setInquiries(next);

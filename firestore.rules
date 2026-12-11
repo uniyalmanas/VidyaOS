@@ -138,7 +138,10 @@ service cloud.firestore {
           (request.resource.data.role == 'CENTER_ADMIN' &&
            ownsOrganization(request.resource.data.orgId))) &&
          (!('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid) &&
-         (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid)) ||
+         (!('uid' in resource.data) || request.resource.data.uid == resource.data.uid) &&
+         (('linkedStudentIds' in resource.data) == ('linkedStudentIds' in request.resource.data)) &&
+         (!('linkedStudentIds' in resource.data) ||
+          request.resource.data.linkedStudentIds == resource.data.linkedStudentIds)) ||
         (isCenterAdmin() && hasUserDoc() &&
          resource.data.orgId == getUserOrgId() &&
          request.resource.data.orgId == resource.data.orgId &&
@@ -282,12 +285,60 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    function isLinkedToStudent(studentId) {
+      let studentPath = /databases/$(database)/documents/students/$(studentId);
+      return exists(studentPath) && (
+        (isStudent() && get(studentPath).data.userId == request.auth.uid) ||
+        (isParent() && (
+          ('guardian' in get(studentPath).data &&
+           'parentUserId' in get(studentPath).data.guardian &&
+           get(studentPath).data.guardian.parentUserId == request.auth.uid) ||
+          (hasUserDoc() &&
+           'linkedStudentIds' in getUserDoc() &&
+           getUserDoc().linkedStudentIds is list &&
+           getUserDoc().linkedStudentIds.hasAny([studentId]))
+        ))
+      );
+    }
+
+    function canReadStudentScopedRecord(orgId, studentId, instructorsAllowed) {
+      let studentPath = /databases/$(database)/documents/students/$(studentId);
+      return isSignedIn() && isTenantMember(orgId) && (
+        isCenterStaffOrAdmin(orgId) ||
+        (instructorsAllowed && isCenterInstructorOrAdmin(orgId)) ||
+        (exists(studentPath) &&
+         get(studentPath).data.orgId == orgId &&
+         isLinkedToStudent(studentId))
+      );
+    }
+
+    function ownsTeacherRecord(orgId, teacherId) {
+      let teacherPath = /databases/$(database)/documents/teachers/$(teacherId);
+      return teacherId is string &&
+        exists(teacherPath) &&
+        get(teacherPath).data.orgId == orgId &&
+        get(teacherPath).data.userId == request.auth.uid;
+    }
+
     // ------------------------------------------------------------------------
     // STUDENTS COLLECTION
     // ------------------------------------------------------------------------
     match /students/{studentId} {
-      // Read: Tenant members can read students in their own center
-      allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
+      // Staff and instructors manage rosters; learners and guardians only see
+      // the student records explicitly linked to their account.
+      allow get: if isSignedIn() && isTenantMember(resource.data.orgId) && (
+        isCenterStaffOrAdmin(resource.data.orgId) ||
+        isCenterInstructorOrAdmin(resource.data.orgId) ||
+        isLinkedToStudent(studentId)
+      );
+      allow list: if isSignedIn() && isTenantMember(resource.data.orgId) && (
+        isCenterStaffOrAdmin(resource.data.orgId) ||
+        isCenterInstructorOrAdmin(resource.data.orgId) ||
+        (isStudent() && resource.data.userId == request.auth.uid) ||
+        (isParent() && 'guardian' in resource.data &&
+         'parentUserId' in resource.data.guardian &&
+         resource.data.guardian.parentUserId == request.auth.uid)
+      );
 
       // Create: Center Admin or Staff can admit new students into their org
       allow create: if isSignedIn() && 
@@ -349,7 +400,7 @@ service cloud.firestore {
     // INVOICES & FEE PAYMENTS
     // ------------------------------------------------------------------------
     match /invoices/{invoiceId} {
-      allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
+      allow read: if canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, false);
 
       allow create: if isSignedIn() && 
         isCenterStaffOrAdmin(request.resource.data.orgId);
@@ -367,17 +418,6 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     // PENDING PAYER-REPORTED UPI TRANSFERS
     // ------------------------------------------------------------------------
-    function isLinkedToStudent(studentId) {
-      let studentPath = /databases/$(database)/documents/students/$(studentId);
-      return exists(studentPath) && (
-        get(studentPath).data.userId == request.auth.uid ||
-        get(studentPath).data.guardian.parentUserId == request.auth.uid ||
-        (hasUserDoc() &&
-         getUserDoc().linkedStudentIds is list &&
-         getUserDoc().linkedStudentIds.hasAny([studentId]))
-      );
-    }
-
     function isValidPaymentSubmission(data) {
       return data.keys().hasOnly([
           'id', 'orgId', 'invoiceId', 'studentId', 'amount', 'paymentMethod',
@@ -492,7 +532,7 @@ service cloud.firestore {
     // ATTENDANCE RECORDS
     // ------------------------------------------------------------------------
     match /attendance/{attendanceId} {
-      allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
+      allow read: if canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, true);
 
       allow create, update: if isSignedIn() && 
         (isCenterStaffOrAdmin(request.resource.data.orgId) || isTeacher()) &&
@@ -518,16 +558,312 @@ service cloud.firestore {
     // EXAM RESULTS & MARKS
     // ------------------------------------------------------------------------
     match /examResults/{resultId} {
-      // Only tenant members can read exam results. Removed the orgId==null bypass
-      // that allowed orphaned/unseeded results to leak across tenants.
-      allow read: if isSignedIn() && (
-        isTenantMember(resource.data.orgId)
-      );
+      // Results are private to the learner/family and authorized teaching staff.
+      allow read: if canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, true);
 
       // Only teachers and center admins within tenant can create, update, delete graded results
       allow create, update, delete: if isSignedIn() && (
         isCenterInstructorOrAdmin(request.resource.data.orgId != null ? request.resource.data.orgId : resource.data.orgId)
       );
+    }
+
+    // ------------------------------------------------------------------------
+    // TEST STUDIO: QUESTION BANK, TEST PAPERS & ONLINE ATTEMPTS
+    // ------------------------------------------------------------------------
+    function isValidQuestion(data, questionId) {
+      return data.keys().hasOnly([
+          'id', 'orgId', 'branchId', 'subject', 'classGrade', 'board',
+          'chapter', 'topic', 'syllabusTopicId', 'type', 'difficulty',
+          'prompt', 'promptHindi', 'options', 'optionsHindi', 'correctAnswer',
+          'correctAnswerHindi', 'solution', 'solutionHindi', 'marks',
+          'negativeMarks', 'imageUrl', 'sourceType', 'createdByTeacherId',
+          'createdAt'
+        ]) &&
+        data.keys().hasAll([
+          'id', 'orgId', 'branchId', 'subject', 'classGrade', 'board',
+          'chapter', 'topic', 'type', 'difficulty', 'prompt', 'marks',
+          'sourceType', 'createdByTeacherId', 'createdAt'
+        ]) &&
+        data.id is string && data.id == questionId &&
+        data.id.size() >= 1 && data.id.size() <= 120 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.branchId is string && data.branchId.size() >= 1 && data.branchId.size() <= 100 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        data.classGrade is string && data.classGrade.size() >= 1 && data.classGrade.size() <= 60 &&
+        data.board is string && data.board.size() >= 1 && data.board.size() <= 60 &&
+        data.chapter is string && data.chapter.size() >= 1 && data.chapter.size() <= 200 &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 200 &&
+        (!('syllabusTopicId' in data) || data.syllabusTopicId == null ||
+          (data.syllabusTopicId is string && data.syllabusTopicId.size() <= 120)) &&
+        data.type in ['mcq', 'numerical', 'short_answer', 'long_answer'] &&
+        data.difficulty in ['easy', 'medium', 'hard'] &&
+        data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 10000 &&
+        (!('promptHindi' in data) || data.promptHindi == null ||
+          (data.promptHindi is string && data.promptHindi.size() <= 10000)) &&
+        (!('options' in data) || data.options == null ||
+          (data.options is list && data.options.size() <= 10)) &&
+        (!('optionsHindi' in data) || data.optionsHindi == null ||
+          (data.optionsHindi is list && data.optionsHindi.size() <= 10)) &&
+        (!('correctAnswer' in data) || data.correctAnswer == null ||
+          (data.correctAnswer is string && data.correctAnswer.size() <= 2000)) &&
+        (!('correctAnswerHindi' in data) || data.correctAnswerHindi == null ||
+          (data.correctAnswerHindi is string && data.correctAnswerHindi.size() <= 2000)) &&
+        (!('solution' in data) || data.solution == null ||
+          (data.solution is string && data.solution.size() <= 10000)) &&
+        (!('solutionHindi' in data) || data.solutionHindi == null ||
+          (data.solutionHindi is string && data.solutionHindi.size() <= 10000)) &&
+        data.marks is number && data.marks >= 0 && data.marks <= 1000 &&
+        (!('negativeMarks' in data) || data.negativeMarks == null ||
+          (data.negativeMarks is number && data.negativeMarks >= 0 && data.negativeMarks <= 1000)) &&
+        (!('imageUrl' in data) || data.imageUrl == null ||
+          (data.imageUrl is string && data.imageUrl.size() <= 2048)) &&
+        data.sourceType in ['manual', 'ai_generated', 'ocr_imported'] &&
+        data.createdByTeacherId is string && data.createdByTeacherId.size() >= 1 && data.createdByTeacherId.size() <= 128 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    match /questions/{questionId} {
+      // Contains answers/solutions. Students must not read directly; use server exam APIs.
+      allow read: if isSignedIn() && isTenantMember(resource.data.orgId) && (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
+
+      allow create: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) ||
+         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        isValidQuestion(request.resource.data, questionId);
+
+      allow update: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) ||
+         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidQuestion(request.resource.data, questionId);
+
+      allow delete: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) ||
+         isCenterStaffOrAdmin(resource.data.orgId));
+    }
+
+    function isValidTestPaper(data, paperId) {
+      return data.keys().hasOnly([
+          'id', 'orgId', 'branchId', 'examId', 'title', 'subject', 'classGrade',
+          'examCategory', 'examName', 'batchIds', 'mode', 'durationMinutes', 'totalMarks', 'passingMarks',
+          'questionIds', 'sections', 'instructions', 'scheduledStart',
+          'scheduledEnd', 'showSolutionsAfterSubmit', 'sourceDocumentIds', 'formatDocumentId', 'status',
+          'version', 'approvedAt', 'approvedBy', 'formatProfile',
+          'createdByTeacherId', 'createdAt'
+        ]) &&
+        data.keys().hasAll([
+          'id', 'orgId', 'branchId', 'title', 'subject', 'batchIds', 'mode',
+          'durationMinutes', 'totalMarks', 'passingMarks', 'questionIds',
+          'status', 'createdByTeacherId', 'createdAt'
+        ]) &&
+        data.id is string && data.id == paperId &&
+        data.id.size() >= 1 && data.id.size() <= 120 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.branchId is string && data.branchId.size() >= 1 && data.branchId.size() <= 100 &&
+        (!('examId' in data) || data.examId == null ||
+          (data.examId is string && data.examId.size() <= 120)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        (!('classGrade' in data) || data.classGrade == null ||
+          (data.classGrade is string && data.classGrade.size() <= 60)) &&
+        data.batchIds is list && data.batchIds.size() <= 50 &&
+        data.mode in ['online', 'offline', 'both'] &&
+        data.durationMinutes is number && data.durationMinutes >= 1 && data.durationMinutes <= 600 &&
+        data.totalMarks is number && data.totalMarks >= 0 && data.totalMarks <= 10000 &&
+        data.passingMarks is number && data.passingMarks >= 0 && data.passingMarks <= 10000 &&
+        data.questionIds is list && data.questionIds.size() <= 300 &&
+        (!('sections' in data) || data.sections == null ||
+          (data.sections is list && data.sections.size() <= 30)) &&
+        (!('instructions' in data) || data.instructions == null ||
+          (data.instructions is string && data.instructions.size() <= 5000)) &&
+        (!('scheduledStart' in data) || data.scheduledStart == null ||
+          (data.scheduledStart is string && data.scheduledStart.size() <= 64)) &&
+        (!('scheduledEnd' in data) || data.scheduledEnd == null ||
+          (data.scheduledEnd is string && data.scheduledEnd.size() <= 64)) &&
+        (!('showSolutionsAfterSubmit' in data) || data.showSolutionsAfterSubmit == null ||
+          data.showSolutionsAfterSubmit is bool) &&
+        data.status in ['draft', 'published', 'closed'] &&
+        (!('version' in data) || data.version == null || (data.version is int && data.version >= 1 && data.version <= 1000)) &&
+        (!('approvedAt' in data) || data.approvedAt == null || (data.approvedAt is string && data.approvedAt.size() <= 64)) &&
+        (!('approvedBy' in data) || data.approvedBy == null || (data.approvedBy is string && data.approvedBy.size() <= 128)) &&
+        (!('formatProfile' in data) || data.formatProfile == null || (data.formatProfile is string && data.formatProfile.size() <= 8000)) &&
+        data.createdByTeacherId is string && data.createdByTeacherId.size() >= 1 && data.createdByTeacherId.size() <= 128 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    match /testPapers/{paperId} {
+      allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
+
+      allow create: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) ||
+         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        isValidTestPaper(request.resource.data, paperId);
+
+      allow update: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) ||
+         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidTestPaper(request.resource.data, paperId);
+
+      allow delete: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) ||
+         isCenterStaffOrAdmin(resource.data.orgId));
+    }
+
+    function isValidTestAttempt(data, attemptId) {
+      return data.keys().hasOnly([
+          'id', 'orgId', 'testPaperId', 'examId', 'studentId', 'answers',
+          'markedForReview', 'startedAt', 'submittedAt', 'score', 'maxScore',
+          'correctCount', 'wrongCount', 'unansweredCount', 'status'
+        ]) &&
+        data.keys().hasAll([
+          'id', 'orgId', 'testPaperId', 'studentId', 'answers', 'startedAt',
+          'maxScore', 'status'
+        ]) &&
+        data.id is string && data.id == attemptId &&
+        data.id.size() >= 1 && data.id.size() <= 200 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.testPaperId is string && data.testPaperId.size() >= 1 && data.testPaperId.size() <= 120 &&
+        (!('examId' in data) || data.examId == null ||
+          (data.examId is string && data.examId.size() <= 120)) &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 150 &&
+        data.answers is map && data.answers.size() <= 300 &&
+        (!('markedForReview' in data) || data.markedForReview == null ||
+          (data.markedForReview is list && data.markedForReview.size() <= 300)) &&
+        data.startedAt is string && data.startedAt.size() <= 64 &&
+        (!('submittedAt' in data) || data.submittedAt == null ||
+          (data.submittedAt is string && data.submittedAt.size() <= 64)) &&
+        (!('score' in data) || data.score == null ||
+          (data.score is number && data.score >= -10000 && data.score <= 10000)) &&
+        data.maxScore is number && data.maxScore >= 0 && data.maxScore <= 10000 &&
+        (!('correctCount' in data) || data.correctCount == null ||
+          (data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 300)) &&
+        (!('wrongCount' in data) || data.wrongCount == null ||
+          (data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 300)) &&
+        (!('unansweredCount' in data) || data.unansweredCount == null ||
+          (data.unansweredCount is int && data.unansweredCount >= 0 && data.unansweredCount <= 300)) &&
+        data.status in ['in_progress', 'submitted', 'graded'];
+    }
+
+    match /testAttempts/{attemptId} {
+      allow read: if canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, true);
+
+      allow create: if isSignedIn() &&
+        isTenantMember(request.resource.data.orgId) &&
+        (canReadStudentScopedRecord(request.resource.data.orgId, request.resource.data.studentId, false) ||
+         isCenterInstructorOrAdmin(request.resource.data.orgId) ||
+         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        isValidTestAttempt(request.resource.data, attemptId);
+
+      allow update: if isSignedIn() &&
+        isTenantMember(request.resource.data.orgId) &&
+        (canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, false) ||
+         isCenterInstructorOrAdmin(request.resource.data.orgId) ||
+         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.testPaperId == resource.data.testPaperId &&
+        request.resource.data.startedAt == resource.data.startedAt &&
+        isValidTestAttempt(request.resource.data, attemptId);
+
+      allow delete: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) ||
+         isCenterStaffOrAdmin(resource.data.orgId));
+    }
+
+    // ------------------------------------------------------------------------
+    // EXAM EVENTS (audit)
+    // ------------------------------------------------------------------------
+    function isValidExamEvent(data, eventId) {
+      return data.keys().hasOnly(['id','orgId','examSessionId','testPaperId','studentId','actorUserId','type','message','createdAt']) &&
+        data.keys().hasAll(['id','orgId','actorUserId','type','createdAt']) &&
+        data.id is string && data.id == eventId && data.id.size() >= 1 && data.id.size() <= 220 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        (!('examSessionId' in data) || data.examSessionId == null || (data.examSessionId is string && data.examSessionId.size() <= 220)) &&
+        (!('testPaperId' in data) || data.testPaperId == null || (data.testPaperId is string && data.testPaperId.size() <= 120)) &&
+        (!('studentId' in data) || data.studentId == null || (data.studentId is string && data.studentId.size() <= 150)) &&
+        data.actorUserId is string && data.actorUserId.size() >= 1 && data.actorUserId.size() <= 128 &&
+        data.type in ['session_started','session_resumed','answer_saved','submitted','auto_submitted','extended','published','closed'] &&
+        (!('message' in data) || data.message == null || (data.message is string && data.message.size() <= 500)) &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+    match /examEvents/{eventId} {
+      allow read: if isSignedIn() && isTenantMember(resource.data.orgId) && (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
+      allow create: if isSignedIn() && isTenantMember(request.resource.data.orgId) && isValidExamEvent(request.resource.data, eventId);
+      allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // USAGE COUNTERS (monthly exam/AI quotas)
+    // ------------------------------------------------------------------------
+    function isValidUsageCounter(data, counterId) {
+      return data.keys().hasOnly(['id','orgId','yearMonth','aiQuestionsGenerated','docScans','papersCreated','onlineAttempts','exports','updatedAt']) &&
+        data.keys().hasAll(['id','orgId','yearMonth','aiQuestionsGenerated','docScans','papersCreated','onlineAttempts','exports','updatedAt']) &&
+        data.id is string && data.id == counterId && data.id.size() >= 3 && data.id.size() <= 120 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.yearMonth is string && data.yearMonth.size() >= 7 && data.yearMonth.size() <= 7 &&
+        data.aiQuestionsGenerated is int && data.aiQuestionsGenerated >= 0 && data.aiQuestionsGenerated <= 1000000 &&
+        data.docScans is int && data.docScans >= 0 && data.docScans <= 1000000 &&
+        data.papersCreated is int && data.papersCreated >= 0 && data.papersCreated <= 1000000 &&
+        data.onlineAttempts is int && data.onlineAttempts >= 0 && data.onlineAttempts <= 1000000 &&
+        data.exports is int && data.exports >= 0 && data.exports <= 1000000 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+    match /usageCounters/{counterId} {
+      allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
+      allow create, update: if isSignedIn() && isTenantMember(request.resource.data.orgId) && isValidUsageCounter(request.resource.data, counterId);
+      allow delete: if isSignedIn() &&
+        isTenantMember(resource.data.orgId) &&
+        (isCenterAdmin() || isPlatformOwner());
+    }
+
+    // ------------------------------------------------------------------------
+    // EXAM SESSIONS (SERVER-VALIDATED ONLINE EXAM STATE)
+    // ------------------------------------------------------------------------
+    function isValidExamSession(data, sessionId) {
+      return data.keys().hasOnly([
+          'id', 'orgId', 'testPaperId', 'studentId', 'startedAt', 'expiresAt',
+          'lastSavedAt', 'submittedAt', 'status', 'answers', 'markedForReview'
+        ]) &&
+        data.keys().hasAll(['id','orgId','testPaperId','studentId','startedAt','expiresAt','status']) &&
+        data.id is string && data.id == sessionId && data.id.size() >= 1 && data.id.size() <= 220 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.testPaperId is string && data.testPaperId.size() >= 1 && data.testPaperId.size() <= 120 &&
+        data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 150 &&
+        data.startedAt is string && data.startedAt.size() <= 64 &&
+        data.expiresAt is string && data.expiresAt.size() <= 64 &&
+        (!('lastSavedAt' in data) || data.lastSavedAt == null || (data.lastSavedAt is string && data.lastSavedAt.size() <= 64)) &&
+        (!('submittedAt' in data) || data.submittedAt == null || (data.submittedAt is string && data.submittedAt.size() <= 64)) &&
+        data.status in ['active','submitted','expired'] &&
+        (!('answers' in data) || data.answers == null || (data.answers is map && data.answers.size() <= 300)) &&
+        (!('markedForReview' in data) || data.markedForReview == null || (data.markedForReview is list && data.markedForReview.size() <= 300));
+    }
+
+    match /examSessions/{sessionId} {
+      allow read: if isSignedIn() && isTenantMember(resource.data.orgId) &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId) ||
+         canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, false));
+
+      allow create: if isSignedIn() && isTenantMember(request.resource.data.orgId) &&
+        (canReadStudentScopedRecord(request.resource.data.orgId, request.resource.data.studentId, false) ||
+         isCenterInstructorOrAdmin(request.resource.data.orgId) ||
+         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        isValidExamSession(request.resource.data, sessionId);
+
+      allow update: if isSignedIn() && isTenantMember(request.resource.data.orgId) &&
+        (canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, false) ||
+         isCenterInstructorOrAdmin(request.resource.data.orgId) ||
+         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.testPaperId == resource.data.testPaperId &&
+        request.resource.data.startedAt == resource.data.startedAt &&
+        request.resource.data.expiresAt == resource.data.expiresAt &&
+        isValidExamSession(request.resource.data, sessionId);
+
+      allow delete: if isSignedIn() && (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
     }
 
     // ------------------------------------------------------------------------
@@ -543,15 +879,48 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     // ASSIGNMENTS & HOMEWORK
     // ------------------------------------------------------------------------
+    function isValidAssignment(data, assignId) {
+      return data.keys().hasOnly([
+          'id', 'orgId', 'branchId', 'batchId', 'title', 'description',
+          'subject', 'teacherId', 'dueDate', 'maxPoints', 'targetStudentIds',
+          'attachments', 'submissions'
+        ]) &&
+        data.keys().hasAll([
+          'id', 'orgId', 'branchId', 'batchId', 'title', 'description',
+          'subject', 'teacherId', 'dueDate', 'submissions'
+        ]) &&
+        data.id is string && data.id == assignId &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.branchId is string && data.branchId.size() <= 100 &&
+        data.batchId is string && data.batchId.size() >= 1 && data.batchId.size() <= 150 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.description is string && data.description.size() <= 4000 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+        data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 150 &&
+        data.dueDate is string && data.dueDate.size() >= 1 && data.dueDate.size() <= 64 &&
+        (!('maxPoints' in data) ||
+          (data.maxPoints is number && data.maxPoints >= 0 && data.maxPoints <= 10000)) &&
+        (!('targetStudentIds' in data) ||
+          (data.targetStudentIds is list && data.targetStudentIds.size() <= 1000)) &&
+        (!('attachments' in data) ||
+          (data.attachments is list && data.attachments.size() <= 20)) &&
+        data.submissions is list && data.submissions.size() == 0;
+    }
+
     match /assignments/{assignId} {
       allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
 
-      // Teachers and Admins can create/delete; Students can update submissions array
-      allow create, delete: if isSignedIn() && 
-        isCenterInstructorOrAdmin(request.resource.data.orgId);
+      // Embedded submissions would expose one learner's grades/feedback to peers.
+      // Keep them empty until submissions move to a separately protected collection.
+      allow create: if isSignedIn() &&
+        isCenterInstructorOrAdmin(request.resource.data.orgId) &&
+        isValidAssignment(request.resource.data, assignId);
 
-      allow update: if isSignedIn() && 
-        isTenantMember(resource.data.orgId);
+      // Assignment edits and learner submissions are not persisted by the app yet.
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+        isCenterInstructorOrAdmin(resource.data.orgId);
     }
 
     // ------------------------------------------------------------------------
@@ -625,9 +994,9 @@ service cloud.firestore {
     // INQUIRIES / LEADS (F2) — admission pipeline
     // ------------------------------------------------------------------------
     match /inquiries/{inquiryId} {
-      // Any tenant member may view the funnel (front desk, faculty, owner).
+      // Leads contain contact details; only the desk and platform owner may view them.
       allow read: if isSignedIn() &&
-        isTenantMember(resource.data.orgId);
+        isCenterStaffOrAdmin(resource.data.orgId);
 
       // Only staff/admins maintain leads: create, move statuses, convert,
       // append notes, or remove a stale enquiry.
@@ -650,9 +1019,15 @@ service cloud.firestore {
         return get(/databases/$(database)/documents/teachers/$(tid)).data;
       }
 
-      // Any tenant member may view the leave board (front desk, faculty, families).
+      // Desk users and faculty review the board; students/parents see only
+      // requests they filed themselves.
       allow read: if isSignedIn() &&
-        isTenantMember(resource.data.orgId);
+        isTenantMember(resource.data.orgId) &&
+        (
+          isCenterStaffOrAdmin(resource.data.orgId) ||
+          isTeacher() ||
+          resource.data.requestedByUserId == request.auth.uid
+        );
 
       // Filing. Staff/admin may file on anyone's behalf inside their centre —
       // and because that branch short-circuits first, it never pays for the
@@ -739,10 +1114,13 @@ service cloud.firestore {
         return get(/databases/$(database)/documents/teachers/$(tid)).data;
       }
 
-      // Any tenant member may view the day grid (families never need it, but
-      // the extra read is harmless and keeps the query rules simple).
+      // Desk users see the grid; teachers see only their own attendance rows.
       allow read: if isSignedIn() &&
-        isTenantMember(resource.data.orgId);
+        isTenantMember(resource.data.orgId) &&
+        (
+          isCenterStaffOrAdmin(resource.data.orgId) ||
+          (isTeacher() && ownsTeacherRecord(resource.data.orgId, resource.data.teacherId))
+        );
 
       // Stamping. The actor must always be the signed-in user, the row must
       // be born well-formed, and a faculty member may only ever create their
@@ -804,13 +1182,16 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------------
-    // SALARY SLIPS (F4) — desk composes & pays; every tenant member reads
+    // SALARY SLIPS (F4) — desk composes & pays; faculty read only their own
     // ------------------------------------------------------------------------
     match /salarySlips/{slipId} {
-      // Read = tenant member. The My Day card scopes faculty to their own
-      // slips in the product; rules stay org-wide like the leave board.
+      // Salary amounts are private to the desk and the named faculty member.
       allow read: if isSignedIn() &&
-        isTenantMember(resource.data.orgId);
+        isTenantMember(resource.data.orgId) &&
+        (
+          isCenterStaffOrAdmin(resource.data.orgId) ||
+          (isTeacher() && ownsTeacherRecord(resource.data.orgId, resource.data.teacherId))
+        );
 
       // Born at the desk, well-formed. Teachers/students never write money.
       allow create: if isSignedIn() &&
@@ -845,9 +1226,9 @@ service cloud.firestore {
     // EXPENSES (F5) — money-out ledger powering the Profit & Loss tab
     // ------------------------------------------------------------------------
     match /expenses/{expenseId} {
-      // Any tenant member may view the ledger (owner, front desk, faculty).
+      // Expense and profit data is restricted to the desk and platform owner.
       allow read: if isSignedIn() &&
-        isTenantMember(resource.data.orgId);
+        isCenterStaffOrAdmin(resource.data.orgId);
 
       // Only staff/admins record money out. The amount and category are
       // validated at birth so a malformed row can never skew the P&L, and the
@@ -1128,6 +1509,158 @@ service cloud.firestore {
 
       // Append-only: a printed serial and its audit trail can never be edited.
       allow update, delete: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // EXAM LIBRARY: FOLDERS + SOURCE/FORMAT DOCUMENTS
+    // ------------------------------------------------------------------------
+    function isValidExamFolder(data, folderId) {
+      return data.keys().hasOnly([
+          'id', 'orgId', 'branchId', 'parentId', 'name', 'subject',
+          'batchIds', 'description', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasAll(['id', 'orgId', 'name', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id == folderId &&
+        data.id.size() >= 1 && data.id.size() <= 120 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 200 &&
+        (!('branchId' in data) || data.branchId == null || (data.branchId is string && data.branchId.size() <= 100)) &&
+        (!('parentId' in data) || data.parentId == null || (data.parentId is string && data.parentId.size() <= 120)) &&
+        (!('subject' in data) || data.subject == null || (data.subject is string && data.subject.size() <= 120)) &&
+        (!('batchIds' in data) || data.batchIds == null || (data.batchIds is list && data.batchIds.size() <= 100)) &&
+        (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 2000)) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    match /examFolders/{folderId} {
+      allow read: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
+
+      allow create: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) || isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        isValidExamFolder(request.resource.data, folderId);
+
+      allow update: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) || isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidExamFolder(request.resource.data, folderId);
+
+      allow delete: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
+    }
+
+    function isValidExamDocument(data, docId) {
+      return data.keys().hasOnly([
+          'id', 'orgId', 'folderId', 'branchId', 'batchIds', 'subject', 'title',
+          'role', 'fileName', 'storagePath', 'fileUrl', 'mimeType', 'fileSize',
+          'status', 'extractedText', 'chapterHints', 'uploadedBy', 'createdAt',
+          'updatedAt', 'errorMessage'
+        ]) &&
+        data.keys().hasAll([
+          'id', 'orgId', 'folderId', 'title', 'role', 'fileName', 'storagePath',
+          'fileUrl', 'status', 'uploadedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == docId &&
+        data.id.size() >= 1 && data.id.size() <= 120 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.folderId is string && data.folderId.size() >= 1 && data.folderId.size() <= 120 &&
+        (!('branchId' in data) || data.branchId == null || (data.branchId is string && data.branchId.size() <= 100)) &&
+        (!('batchIds' in data) || data.batchIds == null || (data.batchIds is list && data.batchIds.size() <= 100)) &&
+        (!('subject' in data) || data.subject == null || (data.subject is string && data.subject.size() <= 120)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.role in ['content_source', 'format_reference'] &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 300 &&
+        data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 1024 &&
+        data.fileUrl is string && data.fileUrl.size() >= 1 && data.fileUrl.size() <= 4096 &&
+        (!('mimeType' in data) || data.mimeType == null || (data.mimeType is string && data.mimeType.size() <= 200)) &&
+        (!('fileSize' in data) || data.fileSize == null || (data.fileSize is string && data.fileSize.size() <= 60)) &&
+        data.status in ['uploaded', 'processing', 'ready', 'error'] &&
+        (!('extractedText' in data) || data.extractedText == null || (data.extractedText is string && data.extractedText.size() <= 200000)) &&
+        (!('chapterHints' in data) || data.chapterHints == null || (data.chapterHints is list && data.chapterHints.size() <= 200)) &&
+        data.uploadedBy is string && data.uploadedBy.size() >= 1 && data.uploadedBy.size() <= 128 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64 &&
+        (!('errorMessage' in data) || data.errorMessage == null || (data.errorMessage is string && data.errorMessage.size() <= 2000));
+    }
+
+    match /examDocuments/{documentId} {
+      allow read: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
+
+      allow create: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) || isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        isValidExamDocument(request.resource.data, documentId);
+
+      allow update: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) || isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidExamDocument(request.resource.data, documentId);
+
+      allow delete: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
+    }
+
+    function isValidDocumentChunk(data, chunkId) {
+      return data.keys().hasOnly(['id','orgId','documentId','folderId','subject','chapter','topic','page','sourceRef','text','createdAt']) &&
+        data.keys().hasAll(['id','orgId','documentId','folderId','sourceRef','text','createdAt']) &&
+        data.id is string && data.id == chunkId && data.id.size() >= 1 && data.id.size() <= 160 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        data.documentId is string && data.documentId.size() >= 1 && data.documentId.size() <= 120 &&
+        data.folderId is string && data.folderId.size() >= 1 && data.folderId.size() <= 120 &&
+        (!('subject' in data) || data.subject == null || (data.subject is string && data.subject.size() <= 120)) &&
+        (!('chapter' in data) || data.chapter == null || (data.chapter is string && data.chapter.size() <= 200)) &&
+        (!('topic' in data) || data.topic == null || (data.topic is string && data.topic.size() <= 200)) &&
+        (!('page' in data) || data.page == null || (data.page is int && data.page >= 0 && data.page <= 100000)) &&
+        data.sourceRef is string && data.sourceRef.size() >= 1 && data.sourceRef.size() <= 300 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 12000 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    match /documentChunks/{chunkId} {
+      allow read: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
+      allow create: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) || isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        isValidDocumentChunk(request.resource.data, chunkId);
+      allow update: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(request.resource.data.orgId) || isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+        request.resource.data.orgId == resource.data.orgId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidDocumentChunk(request.resource.data, chunkId);
+      allow delete: if isSignedIn() &&
+        (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
+    }
+
+    // ------------------------------------------------------------------------
+    // TEST SERIES (EXAM PREP: JEE/NEET/UK GOVT ETC.)
+    // ------------------------------------------------------------------------
+    function isValidTestSeries(data, seriesId) {
+      return data.keys().hasOnly(['id','orgId','branchId','title','description','examCategory','examName','batchIds','paperIds','isFree','status','createdBy','createdAt','updatedAt']) &&
+        data.keys().hasAll(['id','orgId','title','paperIds','status','createdBy','createdAt','updatedAt']) &&
+        data.id is string && data.id == seriesId && data.id.size() >= 1 && data.id.size() <= 120 &&
+        data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+        (!('branchId' in data) || data.branchId == null || (data.branchId is string && data.branchId.size() <= 100)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 4000)) &&
+        (!('examCategory' in data) || data.examCategory == null || (data.examCategory is string && data.examCategory.size() <= 80)) &&
+        (!('examName' in data) || data.examName == null || (data.examName is string && data.examName.size() <= 120)) &&
+        (!('batchIds' in data) || data.batchIds == null || (data.batchIds is list && data.batchIds.size() <= 100)) &&
+        data.paperIds is list && data.paperIds.size() <= 200 &&
+        (!('isFree' in data) || data.isFree == null || data.isFree is bool) &&
+        data.status in ['draft','published','archived'] &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+    match /testSeries/{seriesId} {
+      allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
+      allow create: if isSignedIn() && (isCenterInstructorOrAdmin(request.resource.data.orgId) || isCenterStaffOrAdmin(request.resource.data.orgId)) && isValidTestSeries(request.resource.data, seriesId);
+      allow update: if isSignedIn() && (isCenterInstructorOrAdmin(request.resource.data.orgId) || isCenterStaffOrAdmin(request.resource.data.orgId)) && request.resource.data.orgId == resource.data.orgId && request.resource.data.createdAt == resource.data.createdAt && isValidTestSeries(request.resource.data, seriesId);
+      allow delete: if isSignedIn() && (isCenterInstructorOrAdmin(resource.data.orgId) || isCenterStaffOrAdmin(resource.data.orgId));
     }
 
     // ------------------------------------------------------------------------

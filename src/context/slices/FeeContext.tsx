@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { FeeInvoice, PaymentRecord, PaymentSubmission, Organization, User } from '../../types';
 import { MOCK_INVOICES } from '../../data/mockData';
 import {
   createPaymentSubmission,
   rejectPaymentSubmission,
+  subscribeInvoicesForStudents,
   subscribeInvoicesPaginated,
   subscribeToPaymentSubmissions,
   persistInvoiceToFirestore,
@@ -34,6 +35,7 @@ interface FeeProviderProps {
   selectedBranchId: string;
   currentUser: User;
   isPlatformOwner: boolean;
+  studentIds: string[];
   children: React.ReactNode;
 }
 
@@ -42,15 +44,24 @@ export const FeeProvider: React.FC<FeeProviderProps> = ({
   selectedBranchId,
   currentUser,
   isPlatformOwner,
+  studentIds,
   children
 }) => {
+  const isLearnerAccount = currentUser.role === 'STUDENT' || currentUser.role === 'PARENT';
+  const filterInvoicesForAccount = useCallback((records: FeeInvoice[]) => {
+    if (!isLearnerAccount) return records;
+    return records.filter(invoice =>
+      invoice.orgId === currentOrg.id && studentIds.includes(invoice.studentId)
+    );
+  }, [currentOrg.id, isLearnerAccount, studentIds]);
   const [invoices, setInvoices] = useState<FeeInvoice[]>(() => {
     // The localStorage mirror is DEV-only. Production hydrates from Firestore
     // alone (see the subscription below and the persistent cache in firebase.ts)
     // so a browser that a tenant has logged out of can never replay their
     // invoices back on the next boot.
     const saved = import.meta.env.DEV ? localStorage.getItem('vidyaos_invoices') : null;
-    return saved ? JSON.parse(saved) : (import.meta.env.DEV ? MOCK_INVOICES : []);
+    const records = saved ? JSON.parse(saved) as FeeInvoice[] : (import.meta.env.DEV ? MOCK_INVOICES : []);
+    return filterInvoicesForAccount(records);
   });
 
   const [activeReceiptInvoice, setActiveReceiptInvoice] = useState<FeeInvoice | null>(null);
@@ -74,6 +85,29 @@ export const FeeProvider: React.FC<FeeProviderProps> = ({
   useEffect(() => {
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
 
+    if (isLearnerAccount) {
+      const unsubscribe = subscribeInvoicesForStudents(
+        data => {
+          setInvoices(filterInvoicesForAccount(data).map(inv => ({
+            ...inv,
+            netAmount: typeof inv.netAmount === 'number' ? inv.netAmount : (inv.amount || 0),
+            paidAmount: typeof inv.paidAmount === 'number' ? inv.paidAmount : 0,
+            amount: typeof inv.amount === 'number' ? inv.amount : 0,
+            discount: typeof inv.discount === 'number' ? inv.discount : 0
+          })));
+          setInvoicesHasMore(false);
+        },
+        currentOrg.id,
+        studentIds
+      );
+      invoicesHandleRef.current = {
+        unsubscribe,
+        loadMore: () => Promise.resolve(0),
+        hasMore: () => false
+      };
+      return () => unsubscribe();
+    }
+
     const handle = subscribeInvoicesPaginated((data, meta) => {
       if (data) {
         setInvoices(data.map(inv => ({
@@ -94,7 +128,7 @@ export const FeeProvider: React.FC<FeeProviderProps> = ({
         invoicesHandleRef.current = null;
       }
     };
-  }, [currentOrg.id, isPlatformOwner]);
+  }, [currentOrg.id, currentUser.role, filterInvoicesForAccount, isLearnerAccount, isPlatformOwner, studentIds]);
 
   /**
    * G1 — fetch the next page of invoices on demand. Returns how many records
@@ -116,9 +150,11 @@ export const FeeProvider: React.FC<FeeProviderProps> = ({
 
   // Multi-Tenant Isolation: Filtered data views
   const tenantInvoices = useMemo(() => {
-    if (isPlatformOwner) return invoices;
-    return invoices.filter(i => i.orgId === currentOrg.id && (selectedBranchId === 'all' || i.branchId === selectedBranchId));
-  }, [invoices, currentOrg.id, isPlatformOwner, selectedBranchId]);
+    const tenantRecords = isPlatformOwner
+      ? invoices
+      : invoices.filter(i => i.orgId === currentOrg.id && (selectedBranchId === 'all' || i.branchId === selectedBranchId));
+    return filterInvoicesForAccount(tenantRecords);
+  }, [invoices, currentOrg.id, filterInvoicesForAccount, isPlatformOwner, selectedBranchId]);
 
   const recordPayment = async (invoiceId: string, paymentData: { amount: number; paymentMethod: PaymentRecord['paymentMethod']; transactionRef?: string; upiApp?: PaymentRecord['upiApp'] }): Promise<PaymentRecord> => {
     if (paymentData.paymentMethod === 'UPI' && !/^\d{12}$/.test(paymentData.transactionRef || '')) {

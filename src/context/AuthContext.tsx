@@ -1474,6 +1474,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       loginMethod: 'demo_preset'
     };
 
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(newSession));
     setSession(newSession);
     setShowLoginModal(false);
   };

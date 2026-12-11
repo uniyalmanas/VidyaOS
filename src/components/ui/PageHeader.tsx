@@ -32,7 +32,7 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
     onBack || (breadcrumbs && breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2]?.onClick : undefined);
 
   return (
-    <div className={`space-y-2 border-b border-[var(--fb-border)] pb-3 ${className}`}>
+    <div className={`vidya-page-header space-y-2 border-b border-[var(--fb-border)] pb-3 ${className}`}>
       {breadcrumbs && breadcrumbs.length > 0 && (
         <nav
           aria-label="Breadcrumb"

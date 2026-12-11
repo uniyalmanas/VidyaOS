@@ -29,7 +29,7 @@ export const PortalHeroBanner: React.FC<PortalHeroBannerProps> = ({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-xs ${className}`}
+      className={`vidya-portal-hero relative overflow-hidden rounded-[12px] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-xs ${className}`}
     >
       <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6">
         <div className="space-y-2.5 flex-1 min-w-0">

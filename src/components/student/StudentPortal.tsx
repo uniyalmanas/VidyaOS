@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from '../../context/RouterContext';
-import { useApp } from '../../context/AppContext';
+import { useApp, useAcademics } from '../../context/AppContext';
 import {
   Calendar,
   BookOpen,
+  GraduationCap,
   Award,
   Clock,
   Download,
@@ -19,9 +20,10 @@ import {
   Receipt,
   Megaphone,
   CalendarCheck,
-  Sparkles
+  Sparkles,
+  ArrowRight
 } from 'lucide-react';
-import { Student, User } from '../../types';
+import { Student, TestPaper, User } from '../../types';
 import { MOCK_STUDENTS } from '../../data/mockData';
 import { normalizeMeetUrl, joinState } from '../../lib/timetable';
 import { SyllabusProgress } from '../syllabus/SyllabusProgress';
@@ -37,17 +39,20 @@ import {
   EmptyStateIllustration,
   CelebrationBurst
 } from '../ui';
-import { PortalHeroBanner } from '../common/PortalHeroBanner';
 import { EditProfileModal } from '../profile/EditProfileModal';
 import { StudentIdCardModal } from '../documents/StudentIdCardModal';
 import { InstituteMessenger } from '../chat/InstituteMessenger';
 import { LeavePortalPanel } from '../leaves/LeavePortalPanel';
+import { OnlineTestRunnerModal } from './OnlineTestRunnerModal';
+import { subscribeToTestSeries } from '../../lib/firestoreService';
+import { TestSeries } from '../../types';
 import { motion } from 'motion/react';
 import { easings } from '../../lib/motion';
 
 type StudentTab =
   | 'schedule'
   | 'assignments'
+  | 'tests'
   | 'fees'
   | 'results'
   | 'materials'
@@ -71,13 +76,25 @@ export const StudentPortal: React.FC = () => {
     invoices,
     setActiveUpiModalInvoice,
     setActiveReceiptInvoice,
-    showToast
+    showToast,
+    currentOrg
   } = useApp();
+
+  const { testPapers, testAttempts } = useAcademics();
+  const [activeTestPaper, setActiveTestPaper] = useState<TestPaper | null>(null);
+  const [testSeries, setTestSeries] = useState<TestSeries[]>([]);
+  useEffect(() => {
+    const orgId = currentOrg?.id;
+    if (!orgId) return;
+    const unsub = subscribeToTestSeries(setTestSeries, orgId);
+    return () => { unsub?.(); };
+  }, [currentOrg?.id]);
 
   const [activeTab, setActiveTab] = useState<StudentTab>(() => {
     if (typeof window !== 'undefined') {
       const path = window.location.pathname.toLowerCase();
       if (path.includes('/assignments')) return 'assignments';
+      if (path.includes('/tests')) return 'tests';
       if (path.includes('/fees')) return 'fees';
       if (path.includes('/results')) return 'results';
       if (path.includes('/materials')) return 'materials';
@@ -91,6 +108,7 @@ export const StudentPortal: React.FC = () => {
   useEffect(() => {
     const path = currentPath.toLowerCase();
     if (path.includes('/assignments') && activeTab !== 'assignments') setActiveTab('assignments');
+    else if (path.includes('/tests') && activeTab !== 'tests') setActiveTab('tests');
     else if (path.includes('/fees') && activeTab !== 'fees') setActiveTab('fees');
     else if (path.includes('/results') && activeTab !== 'results') setActiveTab('results');
     else if (path.includes('/materials') && activeTab !== 'materials') setActiveTab('materials');
@@ -176,6 +194,12 @@ export const StudentPortal: React.FC = () => {
   const studentMaterials = studyMaterials.filter(
     m => !m.batchId || student.batchIds.includes(m.batchId)
   );
+  const studentOnlineTests = testPapers.filter(
+    p =>
+      p.status === 'published' &&
+      (p.mode === 'online' || p.mode === 'both') &&
+      (p.batchIds.length === 0 || p.batchIds.some(bid => student.batchIds.includes(bid)))
+  );
   const studentAssignments = assignments.filter(
     a =>
       student.batchIds.includes(a.batchId) &&
@@ -235,6 +259,14 @@ export const StudentPortal: React.FC = () => {
       iconColor: 'text-violet-600 dark:text-violet-400',
       iconBg: 'bg-violet-500/12',
       badge: pendingHomeworkCount > 0 ? pendingHomeworkCount : undefined
+    },
+    {
+      id: 'tests',
+      label: 'Online Tests',
+      icon: Sparkles,
+      iconColor: 'text-orange-600 dark:text-orange-400',
+      iconBg: 'bg-orange-500/12',
+      badge: studentOnlineTests.length > 0 ? studentOnlineTests.length : undefined
     },
     {
       id: 'fees',
@@ -337,46 +369,67 @@ export const StudentPortal: React.FC = () => {
         />
       </div>
 
-      {/* Student Hero Banner */}
+      {/* Exam-first learner dashboard */}
       {activeTab === 'schedule' && (
-        <PortalHeroBanner
-          roleLabel="Student Portal"
-          title={`Keep going, ${student.name}!`}
-          subtitle={`${student.classGrade} (${student.board}) · ${enrolledBatches.length} active batch${enrolledBatches.length === 1 ? '' : 'es'} · ${attendanceRate}% attendance`}
-          assetKey="student-focus"
-          caption="Daily Study & Test Prep"
-          actions={
-            <>
-              <ConsoleButton
-                variant="primary"
-                size="sm"
-                icon={<FileText className="w-4 h-4" />}
-                onClick={() => handleSelectTab('assignments')}
-              >
-                View Homework
-              </ConsoleButton>
-              <ConsoleButton
-                variant="secondary"
-                size="sm"
-                icon={<CreditCard className="w-4 h-4 text-rose-500" />}
-                onClick={() => handleSelectTab('fees')}
-              >
-                {totalFeeDue > 0 ? `Pay Fee (₹${totalFeeDue.toLocaleString('en-IN')})` : 'Fee Receipts'}
-              </ConsoleButton>
-              <ConsoleButton
-                variant="secondary"
-                size="sm"
-                icon={<Award className="w-4 h-4 text-amber-500" />}
-                onClick={() => handleSelectTab('results')}
-              >
-                My Results
-              </ConsoleButton>
-            </>
-          }
-        />
+        <section className="relative overflow-hidden rounded-[24px] bg-gradient-to-br from-blue-700 via-blue-600 to-indigo-700 text-white shadow-[0_16px_40px_-24px_rgba(30,64,175,0.65)]">
+          <div aria-hidden="true" className="pointer-events-none absolute -right-10 -top-20 h-64 w-64 rounded-full bg-amber-300/20 blur-3xl" />
+          <div className="relative grid gap-6 p-5 sm:p-7 lg:grid-cols-[1fr_0.72fr] lg:items-center lg:gap-10">
+            <div className="space-y-4">
+              <p className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-blue-100">
+                <GraduationCap className="h-4 w-4" /> Your learner workspace
+              </p>
+              <h2 className="max-w-2xl font-apple-display text-2xl font-extrabold leading-tight sm:text-4xl">
+                Make your next study session count.
+              </h2>
+              <p className="max-w-xl text-sm leading-relaxed text-blue-100 sm:text-base">
+                {student.classGrade} ({student.board}) · {enrolledBatches.length} active batch{enrolledBatches.length === 1 ? '' : 'es'} · Classes, practice and progress in one place.
+              </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('tests')}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-bold text-blue-700 shadow-sm transition hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-blue-700 sm:text-sm"
+                >
+                  Explore practice tests <ArrowRight className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSelectTab('assignments')}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/30 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:text-sm"
+                >
+                  Review homework <BookOpen className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <aside className="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-sm sm:p-5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-blue-100">Your next step</p>
+              <p className="mt-2 text-lg font-bold leading-snug">
+                {studentOnlineTests.length > 0
+                  ? `${studentOnlineTests.length} online test${studentOnlineTests.length === 1 ? '' : 's'} ready to explore`
+                  : pendingHomeworkCount > 0
+                    ? `${pendingHomeworkCount} homework task${pendingHomeworkCount === 1 ? '' : 's'} to work on`
+                    : 'Review your study materials and syllabus'}
+              </p>
+              <p className="mt-1 text-xs leading-relaxed text-blue-100">
+                {studentOnlineTests.length > 0
+                  ? 'Practice at your pace and review results when you finish.'
+                  : 'Your institute updates, coursework and study resources are here.'}
+              </p>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-3">
+                <span className="text-xs font-semibold text-white/90">
+                  {totalFeeDue > 0 ? `Fees due · ₹${totalFeeDue.toLocaleString('en-IN')}` : 'Fee account up to date'}
+                </span>
+                <button type="button" onClick={() => handleSelectTab('fees')} className="text-xs font-bold text-white underline decoration-white/50 underline-offset-4 hover:decoration-white">
+                  Fees & receipts
+                </button>
+              </div>
+            </aside>
+          </div>
+        </section>
       )}
 
-      {/* Colorful Student KPI Strip */}
+      {/* Learner progress snapshot */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <MetricCard
           label="Attendance Rate"
@@ -403,19 +456,15 @@ export const StudentPortal: React.FC = () => {
           onClick={() => handleSelectTab('fees')}
         />
         <MetricCard
-          label="Homework Tasks"
-          value={`${pendingHomeworkCount}`}
-          subtext={
-            studentAssignments.length > 0
-              ? `${studentAssignments.length - pendingHomeworkCount} of ${studentAssignments.length} completed`
-              : 'All caught up'
-          }
-          accentColor="#8B5CF6"
-          icon={<BookOpen className="h-4 w-4" />}
-          onClick={() => handleSelectTab('assignments')}
+          label="Online Tests"
+          value={`${studentOnlineTests.length}`}
+          subtext={studentOnlineTests.length > 0 ? 'Published for your batches' : 'No tests published yet'}
+          accentColor="#F97316"
+          icon={<Sparkles className="h-4 w-4" />}
+          onClick={() => handleSelectTab('tests')}
         />
         <MetricCard
-          label="Latest Test Score"
+          label="Latest Exam Result"
           value={latestResult ? `${latestResult.percentage}%` : '—'}
           subtext={
             latestResult?.rank != null
@@ -822,6 +871,87 @@ export const StudentPortal: React.FC = () => {
           </ConsoleCard>
         )}
 
+        {/* TAB: ONLINE TESTS */}
+        {activeTab === 'tests' && (
+          <ConsoleCard
+            title="Exam Prep / Test Series"
+            subtitle="Timed tests published by your faculty — auto-graded with instant solutions"
+            icon={<Sparkles className="w-4 h-4 text-orange-600 dark:text-orange-400" />}
+          >
+            {testSeries.filter(ts => ts.status==='published' && (!ts.batchIds || ts.batchIds.length===0 || ts.batchIds.some(b=>student.batchIds.includes(b)))).length > 0 && (
+              <div className="mb-4">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Test Series (JEE/NEET / Uttarakhand Govt)</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {testSeries.filter(ts => ts.status==='published' && (!ts.batchIds || ts.batchIds.length===0 || ts.batchIds.some(b=>student.batchIds.includes(b)))).map(series => (
+                    <div key={series.id} className="p-4 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)]">
+                      <div className="flex items-center gap-2 flex-wrap"><span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">{series.examName || 'Test Series'}</span>{series.isFree && <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">Free</span>}</div>
+                      <div className="font-semibold text-[15px] mt-1.5">{series.title}</div>
+                      {series.description && <p className="text-xs text-[var(--fb-text-secondary)] mt-1">{series.description}</p>}
+                      <p className="text-[11px] text-slate-500 mt-2">{series.paperIds.length} tests included</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Online Tests</h4>
+            {studentOnlineTests.length === 0 ? (
+              <EmptyStateIllustration
+                kind="no-exams"
+                title="No online tests published yet"
+                description="When your teacher publishes an online test for your batch, you can take it right here."
+              />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {studentOnlineTests.map(paper => {
+                  const attempt = testAttempts.find(
+                    a => a.testPaperId === paper.id && a.studentId === student.id
+                  );
+                  const now = Date.now();
+                  const startMs = paper.scheduledStart ? new Date(paper.scheduledStart).getTime() : NaN;
+                  const endMs = paper.scheduledEnd ? new Date(paper.scheduledEnd).getTime() : NaN;
+                  const beforeStart = Number.isFinite(startMs) && now < startMs;
+                  const afterEnd = Number.isFinite(endMs) && now > endMs;
+                  const canStart = !attempt && !beforeStart && !afterEnd;
+                  const label = attempt ? `Scored ${attempt.score ?? 0}/${attempt.maxScore}` : beforeStart ? 'Scheduled' : afterEnd ? 'Closed' : 'Active';
+                  const variant = attempt ? 'success' : beforeStart ? 'info' : afterEnd ? 'danger' : 'warning';
+                  return (
+                    <div
+                      key={paper.id}
+                      className="p-4 rounded-xl border border-[var(--fb-border)] bg-[var(--fb-bg-app)] space-y-2.5 flex flex-col justify-between"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <StatusChip label={label} variant={variant as any} size="xs" />
+                          <span className="text-[11px] text-slate-500">{paper.durationMinutes} mins</span>
+                        </div>
+                        <div className="font-semibold text-[15px] mt-1.5">{paper.title}</div>
+                        <p className="text-xs text-[var(--fb-text-secondary)] mt-0.5">
+                          {paper.subject} • {paper.questionIds.length} Questions • {paper.totalMarks} Marks
+                        </p>
+                        {(paper.scheduledStart || paper.scheduledEnd) && (
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            {paper.scheduledStart ? `Starts: ${new Date(paper.scheduledStart).toLocaleString()}` : ''}
+                            {paper.scheduledStart && paper.scheduledEnd ? ' • ' : ''}
+                            {paper.scheduledEnd ? `Ends: ${new Date(paper.scheduledEnd).toLocaleString()}` : ''}
+                          </p>
+                        )}
+                      </div>
+                      <ConsoleButton
+                        variant={attempt ? 'secondary' : 'primary'}
+                        size="sm"
+                        onClick={() => setActiveTestPaper(paper)}
+                        className="w-full"
+                        disabled={!attempt && !canStart}
+                      >
+                        {attempt ? 'View Result & Solutions' : beforeStart ? 'Not Started Yet' : afterEnd ? 'Test Closed' : 'Start Online Test'}
+                      </ConsoleButton>
+                    </div>
+                  );
+                })}              </div>
+            )}
+          </ConsoleCard>
+        )}
+
         {/* TAB 5: STUDY MATERIALS */}
         {activeTab === 'materials' && (
           <ConsoleCard
@@ -852,6 +982,11 @@ export const StudentPortal: React.FC = () => {
                         <p className="text-xs text-[var(--fb-text-secondary)] mt-0.5">
                           {mat.chapterTopic} · {mat.fileSize}
                         </p>
+                        {mat.extractedMarkdown && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300 mt-2 p-2 rounded-lg bg-white/70 dark:bg-white/[0.04] whitespace-pre-wrap line-clamp-4">
+                            {mat.extractedMarkdown}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -892,6 +1027,18 @@ export const StudentPortal: React.FC = () => {
       </motion.div>
 
       {/* Edit Student Profile Modal */}
+      {activeTestPaper && (
+        <OnlineTestRunnerModal
+          paper={activeTestPaper}
+          studentId={student.id}
+          orgId={currentOrg?.id || student.orgId}
+          existingAttempt={testAttempts.find(
+            a => a.testPaperId === activeTestPaper.id && a.studentId === student.id
+          )}
+          onClose={() => setActiveTestPaper(null)}
+        />
+      )}
+
       {showEditProfileModal && (
         <EditProfileModal
           isOpen={showEditProfileModal}

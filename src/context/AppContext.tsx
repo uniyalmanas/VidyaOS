@@ -405,6 +405,10 @@ const AppDomainComposer: React.FC<CompositeProps> = (props) => {
 
 const StudentDependentSlices: React.FC<CompositeProps & { isPlatformOwner: boolean }> = (props) => {
   const studentSlice = useStudents();
+  const studentIds = React.useMemo(
+    () => studentSlice.students.map(student => student.id),
+    [studentSlice.students]
+  );
 
   return (
     <FeeProvider
@@ -412,6 +416,7 @@ const StudentDependentSlices: React.FC<CompositeProps & { isPlatformOwner: boole
       selectedBranchId={props.selectedBranchId}
       currentUser={props.currentUser}
       isPlatformOwner={props.isPlatformOwner}
+      studentIds={studentIds}
     >
       <AttendanceProvider
         currentOrg={props.currentOrg}
@@ -419,11 +424,14 @@ const StudentDependentSlices: React.FC<CompositeProps & { isPlatformOwner: boole
         currentUser={props.currentUser}
         batches={studentSlice.batches}
         isPlatformOwner={props.isPlatformOwner}
+        studentIds={studentIds}
       >
         <AcademicProvider
           currentOrg={props.currentOrg}
           selectedBranchId={props.selectedBranchId}
+          currentUser={props.currentUser}
           isPlatformOwner={props.isPlatformOwner}
+          studentIds={studentIds}
         >
           <SyllabusProvider
             currentOrg={props.currentOrg}
@@ -706,7 +714,10 @@ const UnifiedAppProvider: React.FC<CompositeProps & { studentSlice: ReturnType<t
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [organizations, setOrganizations] = useState<Organization[]>(() => {
     const saved = localStorage.getItem('vidyaos_orgs');
-    return saved ? JSON.parse(saved) : (import.meta.env.DEV ? MOCK_ORGANIZATIONS : []);
+    const storedOrganizations: unknown = saved ? JSON.parse(saved) : [];
+    return Array.isArray(storedOrganizations) && storedOrganizations.length > 0
+      ? storedOrganizations as Organization[]
+      : (import.meta.env.DEV ? MOCK_ORGANIZATIONS : []);
   });
 
   const [currentOrgId, setCurrentOrgIdState] = useState<string>(() => {

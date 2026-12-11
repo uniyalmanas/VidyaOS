@@ -28,6 +28,10 @@ export type IndianBoard =
   | 'Banking'
   | 'Railways'
   | 'UPSC & State PSC'
+  | 'Uttarakhand Govt Exams'
+  | 'UKPSC'
+  | 'UKSSSC'
+  | 'Uttarakhand Police & SI'
   | 'Defence'
   | 'Teaching Exams'
   | 'Police & SI'
@@ -59,6 +63,7 @@ export interface Organization {
   address: string;
   city: string;
   state: string;
+  logoUrl?: string;
   gstin?: string;
   upiId: string;
   upiMerchantName: string;
@@ -316,6 +321,7 @@ export interface Exam {
 
 export interface ExamResult {
   id: string;
+  orgId?: string;
   examId: string;
   studentId: string;
   marksObtained: number;
@@ -360,13 +366,286 @@ export interface StudyMaterial {
   batchId?: string;
   title: string;
   subject: string;
+  classGrade?: string;
+  topicId?: string;
   type: 'pdf' | 'notes' | 'video' | 'practice_paper';
   fileUrl: string;
   fileSize: string;
+  extractedMarkdown?: string;
   uploadedByTeacherId: string;
   uploadedAt: string;
   chapterTopic?: string;
 }
+
+export type QuestionType = 'mcq' | 'numerical' | 'short_answer' | 'long_answer';
+export type DifficultyLevel = 'easy' | 'medium' | 'hard';
+
+export interface QuestionItem {
+  id: string;
+  orgId: string;
+  branchId: string;
+  subject: string;
+  classGrade: string;
+  board: IndianBoard;
+  chapter: string;
+  topic: string;
+  syllabusTopicId?: string;
+  type: QuestionType;
+  difficulty: DifficultyLevel;
+  prompt: string;
+  promptHindi?: string;
+  options?: string[];
+  optionsHindi?: string[];
+  correctAnswer?: string; // Stripped from student-facing reads when stored in questionKeys
+  correctAnswerHindi?: string;
+  solution?: string;
+  solutionHindi?: string;
+  marks: number;
+  negativeMarks?: number;
+  imageUrl?: string;
+  sourceType: 'manual' | 'ai_generated' | 'ocr_imported' | 'demo_sample';
+  createdByTeacherId: string;
+  createdAt: string;
+}
+
+export interface QuestionKey {
+  id: string; // matches QuestionItem.id
+  orgId: string;
+  correctAnswer: string;
+  solution?: string;
+}
+
+export interface TestPaperSection {
+  title: string;
+  instructions?: string;
+  questionIds: string[];
+}
+
+export interface TestPaper {
+  id: string;
+  orgId: string;
+  branchId: string;
+  examId?: string;
+  title: string;
+  subject: string;
+  classGrade?: string;
+  examCategory?: string;
+  examName?: string;
+  batchIds: string[];
+  mode: 'online' | 'offline' | 'both';
+  durationMinutes: number;
+  totalMarks: number;
+  passingMarks: number;
+  questionIds: string[];
+  sections?: TestPaperSection[];
+  instructions?: string;
+  scheduledStart?: string;
+  scheduledEnd?: string;
+  showSolutionsAfterSubmit?: boolean;
+  sourceDocumentIds?: string[];
+  formatDocumentId?: string;
+  status: 'draft' | 'published' | 'closed';
+  version?: number;
+  approvedAt?: string;
+  approvedBy?: string;
+  formatProfile?: string;
+  createdByTeacherId: string;
+  createdAt: string;
+}
+
+export type ExamFormatQuestionType = QuestionType | 'mixed';
+
+export interface ExamFormatSection {
+  id: string;
+  title: string;
+  instructions?: string;
+  subject?: string;
+  questionCount: number;
+  questionType: ExamFormatQuestionType;
+  marksPerQuestion: number;
+  negativeMarks: number;
+  easyPercent?: number;
+  mediumPercent?: number;
+  hardPercent?: number;
+}
+
+export interface ExamFormatLayout {
+  pageSize: 'A4';
+  language: 'English' | 'Hindi' | 'Bilingual';
+  columns: 1 | 2;
+  includeCandidateDetails: boolean;
+  includeAnswerGrid: boolean;
+  instructionsPosition: 'top' | 'before_sections';
+}
+
+export interface ExamFormatVisualStyle {
+  headerAlignment: 'left' | 'center' | 'right';
+  logoPlacement: 'left' | 'center' | 'right';
+  headerText?: string;
+  footerText?: string;
+  watermarkText?: string;
+  layoutNotes?: string;
+}
+
+export interface ExamFormatProfile {
+  id: string;
+  orgId: string;
+  examName: string;
+  sourceDocumentId?: string;
+  sourceTitle?: string;
+  durationMinutes: number;
+  totalMarks: number;
+  passingMarks?: number;
+  sections: ExamFormatSection[];
+  layout: ExamFormatLayout;
+  visualStyle?: ExamFormatVisualStyle;
+  instructions: string[];
+  status: 'draft' | 'approved';
+  version: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InstituteDocumentTemplate {
+  logoUrl?: string;
+  logoText: string;
+  instituteName: string;
+  tagline?: string;
+  address?: string;
+  phone?: string;
+  watermarkText?: string;
+  primaryColor: string;
+  showCandidateDetails: boolean;
+  showRollNumber: boolean;
+}
+
+export interface TestAttempt {
+  id: string;
+  orgId: string;
+  testPaperId: string;
+  examId?: string;
+  studentId: string;
+  answers: Record<string, string>;
+  markedForReview?: string[];
+  startedAt: string;
+  submittedAt?: string;
+  score?: number;
+  maxScore: number;
+  correctCount?: number;
+  wrongCount?: number;
+  unansweredCount?: number;
+  status: 'in_progress' | 'submitted' | 'graded';
+}
+
+export interface ExamEvent {
+  id: string;
+  orgId: string;
+  examSessionId?: string;
+  testPaperId?: string;
+  studentId?: string;
+  actorUserId: string;
+  type: 'session_started' | 'session_resumed' | 'answer_saved' | 'submitted' | 'auto_submitted' | 'extended' | 'published' | 'closed';
+  message?: string;
+  createdAt: string;
+}
+
+export interface ExamUsageCounter {
+  id: string; // orgId_YYYY-MM
+  orgId: string;
+  yearMonth: string;
+  aiQuestionsGenerated: number;
+  docScans: number;
+  papersCreated: number;
+  onlineAttempts: number;
+  exports: number;
+  updatedAt: string;
+}
+
+export interface ExamSession {
+  id: string;
+  orgId: string;
+  testPaperId: string;
+  studentId: string;
+  startedAt: string;
+  expiresAt: string;
+  lastSavedAt?: string;
+  submittedAt?: string;
+  status: 'active' | 'submitted' | 'expired';
+  answers?: Record<string, string>;
+  markedForReview?: string[];
+}
+
+export type ExamLibraryDocRole = 'content_source' | 'format_reference';
+
+export interface ExamFolder {
+  id: string;
+  orgId: string;
+  branchId?: string;
+  parentId?: string;
+  name: string;
+  subject?: string;
+  batchIds?: string[];
+  description?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ExamDocument {
+  id: string;
+  orgId: string;
+  folderId: string;
+  branchId?: string;
+  batchIds?: string[];
+  subject?: string;
+  title: string;
+  role: ExamLibraryDocRole;
+  fileName: string;
+  storagePath: string;
+  fileUrl: string;
+  mimeType?: string;
+  fileSize?: string;
+  status: 'uploaded' | 'processing' | 'ready' | 'error';
+  extractedText?: string;
+  chapterHints?: string[];
+  uploadedBy: string;
+  createdAt: string;
+  updatedAt: string;
+  errorMessage?: string;
+}
+
+export interface DocumentChunk {
+  id: string;
+  orgId: string;
+  documentId: string;
+  folderId: string;
+  subject?: string;
+  chapter?: string;
+  topic?: string;
+  page?: number;
+  sourceRef: string;
+  text: string;
+  createdAt: string;
+}
+
+export interface TestSeries {
+  id: string;
+  orgId: string;
+  branchId?: string;
+  title: string;
+  description?: string;
+  examCategory?: string;
+  examName?: string;
+  batchIds?: string[];
+  paperIds: string[];
+  isFree?: boolean;
+  status: 'draft' | 'published' | 'archived';
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 
 export interface TimetableSlot {
   id: string;
@@ -574,6 +853,15 @@ export interface Entitlements {
   videoMinutes: number;
   /** Gemini AI credits. */
   aiCredits: number;
+  /** Exam/Test Studio quotas (all plans get features; limits differ). -1 = unlimited. */
+  maxTestCreators: number;
+  maxQuestionBankSize: number;
+  maxAiQuestionsPerMonth: number;
+  maxDocScansPerMonth: number;
+  maxPapersPerMonth: number;
+  maxActiveOnlineTests: number;
+  maxOnlineAttemptsPerMonth: number;
+  maxExamExportsPerMonth: number;
   /** Purchased add-ons currently active. */
   skus: CloudSkuId[];
   /**
@@ -598,6 +886,15 @@ export interface OrgUsage {
    * `sendMessage` Function (Blaze) takes over authoritative metering.
    */
   messagesThisMonth?: { yearMonth: string; count: number };
+  /** Exam/Test Studio monthly usage (YYYY-MM window). */
+  examUsageThisMonth?: {
+    yearMonth: string;
+    aiQuestionsGenerated: number;
+    docScans: number;
+    papersCreated: number;
+    onlineAttempts: number;
+    exports: number;
+  };
 }
 
 // --- G3: outbound automated messaging (WhatsApp / SMS / email) ---

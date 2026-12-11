@@ -279,7 +279,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
   ] : [];
 
   return (
-    <div className="w-full space-y-4">
+    <div className="w-full space-y-2">
       {/* Simulated SMS Toast */}
       <AnimatePresence initial={false}>
         {simulatedSmsToast && (
@@ -353,7 +353,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           type="button"
           onClick={() => handleGoogleSignIn()}
           disabled={loading}
-          className="w-full py-2.75 px-4 bg-white dark:bg-[#1C1C1E] hover:bg-black/[0.02] dark:hover:bg-white/[0.06] text-[#1D1D1F] dark:text-[#F5F5F7] rounded-full text-xs font-semibold transition border border-black/[0.08] dark:border-white/[0.1] flex items-center justify-center space-x-2.5 shadow-[0_4px_18px_rgba(0,0,0,0.04)] cursor-pointer active:scale-[0.99] font-apple-text"
+          className="w-full py-2 px-4 bg-white dark:bg-[#1C1C1E] hover:bg-black/[0.02] dark:hover:bg-white/[0.06] text-[#1D1D1F] dark:text-[#F5F5F7] rounded-full text-xs font-semibold transition border border-black/[0.08] dark:border-white/[0.1] flex items-center justify-center space-x-2.5 shadow-[0_4px_18px_rgba(0,0,0,0.04)] cursor-pointer active:scale-[0.99] font-apple-text"
         >
           <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
@@ -377,7 +377,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
             </span>
           </span>
         </button>
-        <p className="mt-1.5 text-center text-[11px] text-[#86868B]">
+        <p className="mt-1 text-center text-[10px] text-[#86868B]">
           Works for Center Owners, Faculty &amp; Students registered with Gmail
         </p>
       </motion.div>
@@ -387,7 +387,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ ...tDefault, delay: 0.1 }}
-        className="relative flex items-center justify-center my-3"
+        className="relative flex items-center justify-center my-1"
       >
         <div className="border-t border-black/[0.08] dark:border-white/[0.08] w-full"></div>
         <span className="bg-white dark:bg-[#1C1C1E] px-3 text-[10px] uppercase font-bold text-[#86868B] tracking-wider shrink-0 font-apple-text">
@@ -483,7 +483,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
             animate="visible"
             exit="exit"
             onSubmit={handlePhonePasswordSubmit}
-            className="space-y-3.5"
+            className="space-y-2"
           >
             {/* Role selection is developer-only; production uses the persisted profile role. */}
             {import.meta.env.DEV && (
@@ -793,7 +793,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ ...tDefault, delay: 0.34 }}
-        className="pt-3 border-t border-black/[0.08] dark:border-white/[0.08] space-y-2.5 font-apple-text"
+        className="pt-2 border-t border-black/[0.08] dark:border-white/[0.08] space-y-1.5 font-apple-text"
       >
         <div className="flex items-center justify-between text-[11px] text-[#86868B] font-semibold">
           <span className="flex items-center gap-1.5">
@@ -803,7 +803,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           <span className="text-[10px] text-[#86868B]">Quick sign in</span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
           {demoPersonas.map(persona => (
             <button
               key={persona.label}
@@ -823,11 +823,11 @@ export const AuthCard: React.FC<AuthCardProps> = ({
                 showToast(`Logged in as ${persona.label} (${persona.name})`, 'success');
                 navigateToRoleDashboard(persona.role);
               }}
-              className="group px-2 py-2.5 rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,247,250,0.9))] dark:bg-[linear-gradient(180deg,rgba(28,28,30,0.96),rgba(20,20,20,0.92))] hover:-translate-y-0.5 hover:border-[#FFA000]/80 transition-all duration-200 flex flex-col items-center justify-center text-center cursor-pointer shadow-[0_4px_12px_rgba(0,0,0,0.04)]"
+              className="group px-2 py-1.5 rounded-xl border border-black/[0.06] dark:border-white/[0.08] bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(245,247,250,0.9))] dark:bg-[linear-gradient(180deg,rgba(28,28,30,0.96),rgba(20,20,20,0.92))] hover:-translate-y-0.5 hover:border-[#FFA000]/80 transition-all duration-200 flex items-center justify-center gap-1.5 text-center cursor-pointer shadow-[0_2px_8px_rgba(0,0,0,0.03)]"
               title={`1-Click login as ${persona.name}`}
             >
-              <persona.icon className={`w-3.5 h-3.5 ${persona.badgeColor} group-hover:scale-110 transition-transform duration-200`} />
-              <span className="text-[10px] font-bold text-[#1D1D1F] dark:text-[#F5F5F7] mt-1.5 line-clamp-1">
+              <persona.icon className={`w-3.5 h-3.5 shrink-0 ${persona.badgeColor} group-hover:scale-110 transition-transform duration-200`} />
+              <span className="text-[10px] font-bold text-[#1D1D1F] dark:text-[#F5F5F7] truncate">
                 {persona.label}
               </span>
             </button>
@@ -843,7 +843,7 @@ export const AuthCard: React.FC<AuthCardProps> = ({
           transition={{ ...tDefault, delay: 0.36 }}
           className="pt-2 text-center text-xs text-[#5F6368] dark:text-[#9AA0A6]"
         >
-          Are you a Coaching Center Director?{' '}
+          Are you an Institute Director?{' '}
           <button
             type="button"
             onClick={onOpenRegister}

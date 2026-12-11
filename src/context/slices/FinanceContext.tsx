@@ -79,6 +79,15 @@ export const FinanceProvider: React.FC<FinanceProviderProps> = ({
 
   // Real-time Firestore subscription — the single source of truth.
   useEffect(() => {
+    const canReadLedger =
+      currentUser.role === 'CENTER_ADMIN' ||
+      currentUser.role === 'STAFF' ||
+      currentUser.role === 'PLATFORM_OWNER';
+    if (!canReadLedger) {
+      setExpenses([]);
+      return;
+    }
+
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
     const unsub = subscribeToExpenses(data => {
       if (data) setExpenses(data);
@@ -86,7 +95,7 @@ export const FinanceProvider: React.FC<FinanceProviderProps> = ({
     return () => {
       unsub();
     };
-  }, [currentOrg.id, isPlatformOwner]);
+  }, [currentOrg.id, currentUser.role, isPlatformOwner]);
 
   const commit = (next: Expense[]) => {
     setExpenses(next);

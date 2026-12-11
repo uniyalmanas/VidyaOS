@@ -115,11 +115,11 @@ export const LeaveProvider: React.FC<LeaveProviderProps> = ({
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
     const unsub = subscribeToLeaveRequests(data => {
       if (data) setLeaveRequests(data);
-    }, targetOrg);
+    }, targetOrg, currentUser.role, currentUser.id);
     return () => {
       unsub();
     };
-  }, [currentOrg.id, isPlatformOwner]);
+  }, [currentOrg.id, currentUser.id, currentUser.role, isPlatformOwner]);
 
   const commit = (next: LeaveRequest[]) => {
     setLeaveRequests(next);

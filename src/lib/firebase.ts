@@ -235,7 +235,7 @@ export async function testFirestoreConnection() {
       const stored = localStorage.getItem('vidyaos_auth_session');
       if (stored) {
         const session = JSON.parse(stored);
-        if (session?.user && session.loginMethod === 'demo_preset' && !auth.currentUser) {
+        if (session?.user && session.loginMethod === 'demo_preset') {
           return;
         }
       }

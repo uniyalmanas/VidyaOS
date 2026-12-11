@@ -97,17 +97,20 @@ export const StaffOpsProvider: React.FC<StaffOpsProviderProps> = ({
   // Real-time Firestore subscriptions — the single source of truth.
   useEffect(() => {
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
+    const ownTeacherId = teachers.find(teacher =>
+      teacher.orgId === currentOrg.id && teacher.userId === currentUser.id
+    )?.id;
     const unsubAttendance = subscribeToTeacherAttendance(data => {
       if (data) setTeacherAttendance(data);
-    }, targetOrg);
+    }, targetOrg, currentUser.role, ownTeacherId);
     const unsubSlips = subscribeToSalarySlips(data => {
       if (data) setSalarySlips(data);
-    }, targetOrg);
+    }, targetOrg, currentUser.role, ownTeacherId);
     return () => {
       unsubAttendance();
       unsubSlips();
     };
-  }, [currentOrg.id, isPlatformOwner]);
+  }, [currentOrg.id, currentUser.id, currentUser.role, isPlatformOwner, teachers]);
 
   /** Audit rows can only be written by desk sessions (rules: F1 — teachers cannot). */
   const canAudit =

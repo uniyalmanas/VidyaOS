@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Building2, Users, BookOpen, GraduationCap, ShieldCheck, ArrowRight, Sparkles,
-  Smartphone, QrCode, Shield, Clock, ChevronDown, TrendingUp, Check,
+  Smartphone, QrCode, Shield, Clock, ChevronDown, TrendingUp, Check, CalendarCheck, FileText,
   ExternalLink, Sun, Moon, DownloadCloud, Menu, X, Network, Wallet, Gem,
   Image, Video, MessageCircle, Palette, Zap
 } from 'lucide-react';
@@ -16,7 +16,6 @@ import {
   Reveal,
   RevealGroup,
   CountUp,
-  HeroIllustration,
   HowItWorksInfographic
 } from '../ui';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
@@ -28,6 +27,8 @@ import {
 
 interface LandingPageProps {
   onSelectRole: (role: UserRole) => void;
+  onOpenPaperStudio: () => void;
+  canLaunchPlatformOwnerDemo: boolean;
   onOpenLogin: () => void;
   onOpenArchitecture?: () => void;
   onEnterApp: () => void;
@@ -41,12 +42,10 @@ const sectionTitle = 'text-xs uppercase tracking-wider font-semibold text-[var(-
 const heading = 'text-3xl sm:text-4xl lg:text-5xl font-semibold font-apple-display tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]';
 
 const navLinks = [
-  { href: '#features', label: 'Features' },
-  { href: '#how-it-works', label: 'How It Works' },
-  { href: '#console-demo', label: 'Console Demo' },
-  { href: '#fee-calculator', label: 'Fee Calculator' },
+  { href: '/for-learners', label: 'For learners' },
+  { href: '/for-institutes', label: 'For institutes' },
+  { href: '/exam-paper-studio', label: 'Exam Paper Studio' },
   { href: '#pricing-tiers', label: 'Pricing' },
-  { href: '#faqs', label: 'FAQs' },
 ];
 
 const roleTabs: { id: UserRole; label: string; icon: React.ElementType }[] = [
@@ -58,13 +57,13 @@ const roleTabs: { id: UserRole; label: string; icon: React.ElementType }[] = [
 ];
 
 const features = [
-  { icon: QrCode, tint: 'bg-blue-500/10 text-[var(--fb-primary)]', title: 'Zero-Leakage UPI Fee Engine',
-    text: 'Auto-generate fee invoices with student roll numbers, batch tags, and instant UPI QR codes. Parents pay via PhonePe, GPay, or Paytm, and get instant downloadable receipts.',
+  { icon: QrCode, tint: 'bg-blue-500/10 text-[var(--fb-primary)]', title: 'UPI Fee Management',
+    text: 'Create fee invoices with student and batch details, share UPI payment options, and keep receipts available to families.',
     points: ['Automated WhatsApp Due Reminders', 'GST / PAN Ready Digital Receipts'] },
-  { icon: Smartphone, tint: 'bg-amber-500/10 text-[var(--fb-accent)]', title: '20-Second Mobile Attendance',
-    text: 'Faculty marks entire batch attendance in seconds with 1-tap presets. Absent students automatically trigger real-time WhatsApp alerts to parents.',
-    points: ['Real-time Absent Alerts to Parents', 'Monthly % Attendance Log'] },
-  { icon: Building2, tint: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300', title: 'Multi-Branch & Batch Topology',
+  { icon: Smartphone, tint: 'bg-amber-500/10 text-[var(--fb-accent)]', title: 'Mobile Batch Attendance',
+    text: 'Record attendance from a mobile roster and keep each batch’s attendance history available to your team.',
+    points: ['Batch attendance records', 'Optional parent notifications'] },
+  { icon: Building2, tint: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-300', title: 'Batches & Branches',
     text: 'Organize morning, evening, and weekend batches across multiple branches — school boards (CBSE, ICSE, State), IIT-JEE/NEET, and government-exam coaching (SSC, Banking, Railways, UPSC & State PSC).',
     points: ['Branch-Level Revenue Ledgers', 'Shared Faculty Timetable Slots'] },
   { icon: Sparkles, tint: 'bg-[#AF52DE]/12 text-[#AF52DE] dark:text-[#BF5AF2]', title: 'AI Study Assistant (Gemini)',
@@ -100,7 +99,7 @@ const pricingPlans: {
     cta: 'Start 14-Day Free Trial',
     items: [
       'Up to 80 students · 1 branch',
-      '20-second batch attendance',
+      'Mobile batch attendance',
       'Fee receipts + Desk UPI QR',
       'Student & Parent portals',
       'Homework, marks & timetable',
@@ -168,41 +167,6 @@ const skuIcons: Record<CloudSkuId, React.ElementType> = {
   pro: Gem
 };
 
-/** Rough plan forecast by center size (used by the ROI calculator). */
-const cloudTierBySize: { max: number; label: string; detail: string; price: string; tone: 'free' | 'mid' | 'pro' }[] = [
-  { max: 80, label: 'Starter Plan', detail: '20–80 students · or ₹3,999/yr', price: '₹499/mo', tone: 'free' },
-  { max: 400, label: 'Growth Plan', detail: 'Multi-batch, Staff Desk & WhatsApp · or ₹11,999/yr', price: '₹1,499/mo', tone: 'mid' },
-  { max: Infinity, label: 'Pro Academy', detail: 'Unlimited branches & custom domain · or ₹24,999/yr', price: '₹2,999/mo', tone: 'pro' }
-];
-
-const marqueePhrases = [
-  '14-Day Free Trial', 'Starts at ₹499/mo', '20-Second Attendance', 'WhatsApp Alerts',
-  'SSC · Banking · Railways · UPSC', 'Multi-Branch', 'Offline-First Sync', 'Desk UPI QR'
-];
-
-/** Funky scrolling ticker — two identical copies for a seamless -50% loop. */
-const MarqueeStrip: React.FC<{ className?: string; tone?: 'brand' | 'dark' }> = ({ className = '', tone = 'brand' }) => (
-  <div aria-hidden="true" className={`marquee-hover-pause relative overflow-hidden select-none ${className}`}>
-    <div className="marquee-mask flex overflow-hidden">
-      <div className="animate-marquee flex w-max items-center">
-        {[0, 1].map(copy => (
-          <div key={copy} className="flex items-center">
-            {marqueePhrases.map(t => (
-              <span
-                key={`${copy}-${t}`}
-                className="mx-5 inline-flex items-center gap-2.5 whitespace-nowrap font-funky font-bold tracking-tight text-sm sm:text-base"
-              >
-                {t}
-                <span className={tone === 'brand' ? 'text-white/60' : 'text-[var(--fb-primary)]/50'}>✦</span>
-              </span>
-            ))}
-          </div>
-        ))}
-      </div>
-    </div>
-  </div>
-);
-
 /** Rotated sticker badge with a playful hover wiggle + optional emoji. */
 const Sticker: React.FC<{
   children: React.ReactNode;
@@ -222,11 +186,11 @@ const Sticker: React.FC<{
 
 const faqs = [
   { q: 'Is VidyaOS really free? What is the catch?',
-    a: "No catch — the core ERP is free forever for every center: 150 students, 2 branches, unlimited staff, and 1 GB of media storage. Attendance, UPI invoicing, the parent portal and push notifications never cost a rupee. You only pay if you switch on a cloud meter that actually costs us money to run — extra storage, automated WhatsApp/SMS, a branded app, hosted video, or AI credits. No card is required to start." },
+    a: "No catch — the core ERP is free forever for every center: 150 students, 2 branches, unlimited staff, and 1 GB of media storage. Attendance, UPI invoicing, the parent portal and push notifications never cost a rupee. Optional Starter, Growth, and Pro bundles are separate offers; you do not need a paid plan to use the free core. Cloud add-ons such as extra storage, automated WhatsApp/SMS, a branded app, hosted video, or AI credits are also optional. No card is required to start." },
   { q: 'How does UPI Fee Collection work? Do we need a complex payment gateway?',
     a: "No payment gateway or commercial merchant account required. VidyaOS generates instant dynamic UPI QR codes and deep-links for PhonePe, Google Pay, and Paytm directly mapped to your coaching institute's UPI VPA. When parents pay, automated receipts with GST/PAN and student enrollment details are generated instantly." },
   { q: 'Can teachers mark attendance from their personal mobile phones?',
-    a: 'Yes. Teachers receive a dedicated, responsive mobile roster. Marking a batch of 40 students takes less than 20 seconds. The moment an absent student is marked, an automated WhatsApp alert can be sent to parents with class timing and institute contact info.' },
+    a: 'Yes. Teachers can use a responsive mobile roster to record batch attendance. Parent notifications can be sent based on the institute’s communication setup.' },
   { q: 'What if a parent has two or three children enrolled in different batches?',
     a: "VidyaOS has native Multi-Child support. Parents switch between their children in 1 tap from their portal without separate logins or accounts, seeing each child's individual attendance, test ranks, and fee invoices." },
   { q: 'Can VidyaOS work if the internet connection is unstable at our center?',
@@ -243,8 +207,6 @@ const faqs = [
 /* ------------------------------------------------------------------ */
 
 const fmtINR = (n: number) => Math.round(n).toLocaleString('en-IN');
-const fmtInt = (n: number) => String(Math.round(n));
-
 /** Number that smoothly springs toward `value` instead of snapping. */
 const AnimatedNumber: React.FC<{
   value: number;
@@ -486,7 +448,7 @@ const LiveLatencyChip: React.FC = () => {
 };
 
 export const LandingPage: React.FC<LandingPageProps> = ({
-  onSelectRole, onOpenLogin, onOpenArchitecture, onEnterApp, onOpenRegister
+  onSelectRole, onOpenPaperStudio, canLaunchPlatformOwnerDemo, onOpenLogin, onOpenArchitecture, onEnterApp, onOpenRegister
 }) => {
   const { resolvedTheme, toggleTheme } = useTheme();
   const pwaState = usePwaInstall();
@@ -509,23 +471,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const [monthlyFee, setMonthlyFee] = useState(2500);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  const forecastTier = cloudTierBySize.find(t => studentCount <= t.max) ?? cloudTierBySize[cloudTierBySize.length - 1];
+  const platformOwnerAccessRequired = activePreviewTab === 'PLATFORM_OWNER' && !canLaunchPlatformOwnerDemo;
+  const loginRequiredForPreview = activePreviewTab !== 'CENTER_ADMIN' && activePreviewTab !== 'PLATFORM_OWNER';
 
-  const totalMonthlyCollection = studentCount * monthlyFee;
-  // Leakage grows with centre size: interpolates the stated 8–12% range
-  // (8% at 20 students → 12% at 1,000 students) so copy and maths agree.
-  const leakageRate = 0.08 + ((studentCount - 20) / 980) * 0.04;
-  const estimatedRecoveredLeakage = Math.round(totalMonthlyCollection * leakageRate);
-  const staffHoursSaved = Math.round(studentCount * 0.25);
+  const monthlyFeeVolume = studentCount * monthlyFee;
 
   const registerCenter = () =>
     onOpenRegister ? onOpenRegister() : onSelectRole('CENTER_ADMIN');
 
-  const stat = 'text-2xl sm:text-3xl font-bold font-apple-display tracking-tight';
-  const statLabel = `text-xs font-normal ${muted} mt-0.5 font-apple-text`;
-
   return (
-    <div className="w-full min-h-dvh overflow-x-hidden scroll-smooth bg-[#F5F5F7] dark:bg-[#000000] text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text selection:bg-[var(--fb-primary-subtle)] selection:text-[var(--fb-primary)] transition-colors duration-200">
+    <div className="w-full min-w-0 min-h-dvh overflow-x-hidden scroll-smooth bg-[#F5F5F7] dark:bg-[#000000] text-[#1D1D1F] dark:text-[#F5F5F7] font-apple-text selection:bg-[var(--fb-primary-subtle)] selection:text-[var(--fb-primary)] transition-colors duration-200">
 
       {/* Dynamic Top App Bar: Apple Frosted Glass with Liquid Blur */}
       <nav
@@ -535,7 +490,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             : 'bg-white/80 dark:bg-[#000000]/80 backdrop-blur-xl border-b border-black/[0.04] dark:border-white/[0.06] shadow-none py-4 sm:py-5'
         }`}
       >
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 sm:gap-6 w-full">
+        <div className="max-w-7xl min-w-0 mx-auto flex items-center justify-between gap-3 sm:gap-6 w-full">
           {/* Brand Anchor: VidyaOS Emblem — smooth scroll to top, no hash jump */}
           <button
             type="button"
@@ -681,163 +636,114 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </nav>
 
       {/* Hero */}
-      <section className="relative w-full overflow-hidden pt-12 pb-16 sm:pt-20 sm:pb-24 lg:pt-28 lg:pb-32 bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(120,120,128,0.08),rgba(245,245,247,0))] dark:bg-[radial-gradient(ellipse_80%_80%_at_50%_-20%,rgba(174,174,178,0.1),rgba(17,17,19,0))]">
-        {/* Ambient indigo/saffron glow orbs + dotted paper grid — slow, decorative only */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -top-40 -left-24 -right-24 h-[30rem] rounded-full bg-[radial-gradient(circle,rgba(79,70,229,0.22),transparent_65%)] blur-3xl animate-gradient-pan" />
-          <div className="absolute top-32 -right-16 h-56 w-56 rounded-full bg-[radial-gradient(circle,rgba(234,88,12,0.18),transparent_65%)] blur-2xl animate-float" />
-          <div className="absolute top-72 -left-16 h-48 w-48 rounded-full bg-[radial-gradient(circle,rgba(124,58,237,0.16),transparent_65%)] blur-2xl animate-float" style={{ animationDelay: '1.4s' }} />
-          <div className="absolute inset-0 bg-dot-grid opacity-40 [mask-image:radial-gradient(ellipse_70%_60%_at_50%_40%,black,transparent)] dark:opacity-30" />
-        </div>
+      <section className="w-full bg-[#F6F3EC] dark:bg-[#1A1A1C]">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-12 sm:px-6 sm:py-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:px-8 lg:py-20">
+          <div>
+            <p className="mb-4 text-xs font-bold uppercase tracking-[0.16em] text-[var(--fb-primary)]">
+              For coaching institutes and their learners
+            </p>
+            <h1 className="max-w-3xl text-4xl font-bold leading-tight tracking-tight text-[#202124] dark:text-[#F5F5F7] sm:text-5xl lg:text-6xl">
+              Better-run coaching. A clearer learner experience.
+            </h1>
+            <p className="mt-5 max-w-2xl text-base leading-7 text-[#5F6368] dark:text-[#B8B8BD] sm:text-lg">
+              VidyaOS helps coaching teams manage everyday institute work and gives learners a place to follow classes, homework, tests, results and study materials shared by their institute.
+            </p>
 
-        {/* Floating funky stickers — decorative on wide screens only */}
-        <div aria-hidden="true" className="hidden lg:block pointer-events-none absolute inset-0">
-          <Sticker emoji="⚡" tilt={-9} className="absolute left-[3%] top-[15%] bg-white dark:bg-[#1C1C1E] text-[#1D1D1F] dark:text-[#F5F5F7] border-[#A5B4FC] dark:border-[#6366F1]/60">20-sec attendance</Sticker>
-          <Sticker emoji="🧾" tilt={7} className="absolute right-[2%] top-[22%] bg-[#FBF3E4] dark:bg-[#3A2A16] text-[#9A5B00] dark:text-[#FBBF24] border-amber-400/70">₹0 gateway cuts</Sticker>
-          <Sticker emoji="🎯" tilt={-6} className="absolute left-[5%] bottom-[16%] bg-[#EAF4FF] dark:bg-[#122B4D] text-[#005ECF] dark:text-[#5AC8FA] border-blue-500/40">SSC · UPSC · Banking</Sticker>
-          <Sticker emoji="💸" tilt={8} className="absolute right-[4%] bottom-[8%] bg-[#E6F4EA] dark:bg-[#12331E] text-[#188038] dark:text-[#30D158] border-emerald-500/40">150 students free</Sticker>
-        </div>
-
-        <motion.div
-          className="relative w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6 sm:space-y-8"
-          variants={staggerContainer}
-          initial="hidden"
-          animate="visible"
-        >
-          <motion.div variants={fadeUp} className="inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-black/[0.04] dark:bg-white/[0.08] border border-black/[0.06] dark:border-white/[0.12] text-xs font-medium text-[#1D1D1F] dark:text-[#F5F5F7] shadow-2xs max-w-full backdrop-blur-md">
-            <span className="relative flex h-2 w-2 flex-shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#0071E3] opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#0071E3]"></span>
-            </span>
-            <span className="font-funky tracking-wide leading-tight text-center break-words sm:whitespace-nowrap">
-              <span className="sm:hidden">VIDYAOS 2.5 • THE FREE-FOREVER COACHING OS</span>
-              <span className="hidden sm:inline">VIDYAOS 2.5 • THE FREE-FOREVER COACHING OS</span>
-            </span>
-          </motion.div>
-
-          <motion.h1 variants={fadeUpLg} className="font-funky text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7] max-w-4xl mx-auto leading-[1.04]">
-            Run your coaching.{' '}
-            <span className="text-gradient-brand">Not your chaos.</span>
-          </motion.h1>
-
-          <motion.p variants={fadeUp} className={`text-base sm:text-lg ${muted} max-w-2xl mx-auto leading-relaxed font-normal`}>
-            Attendance, fees, parents & staff — tamed in one beautiful console. Built for tuition centers, schools and{' '}
-            <strong className="text-[#1D1D1F] dark:text-white font-medium">SSC · Banking · Railways · UPSC</strong> coaching.
-            Free forever. No card. No drama.
-          </motion.p>
-
-          <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-center gap-2 pt-1 text-xs font-medium text-[#86868B] max-w-2xl mx-auto">
-            {['₹0 Gateway Cuts', '1-Tap Attendance (<20s)', 'Automated WhatsApp Alerts', 'Multi-Child Single Login', 'Offline-First Sync'].map(p => (
-              <span key={p} className="px-3 py-1 rounded-full bg-white dark:bg-[#1C1C1E] border border-black/[0.06] dark:border-white/[0.08] shadow-2xs transition-colors duration-150 hover:text-[var(--fb-primary)] hover:border-[var(--fb-primary-border)] dark:hover:text-[var(--fb-primary)] dark:hover:border-[var(--fb-primary-border)] cursor-default">{p}</span>
-            ))}
-          </motion.div>
-
-          <motion.div variants={fadeUp} className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3 w-full max-w-md mx-auto sm:max-w-none">
-            {onOpenRegister && (
-              <motion.button
-                type="button"
-                onClick={() => onOpenRegister()}
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.97 }}
-                transition={tFast}
-                className="group w-full sm:w-auto inline-flex items-center justify-center gap-2.5 h-10 sm:h-11 px-6 rounded-full text-sm sm:text-base font-semibold text-white cursor-pointer select-none gradient-brand shadow-[0_8px_24px_rgba(79,70,229,0.40)] hover:shadow-[0_14px_36px_rgba(79,70,229,0.55)] transition-shadow duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-primary)] focus-visible:ring-offset-2"
-              >
-                <Sparkles className="w-4 h-4 transition-transform duration-200 group-hover:rotate-12" />
-                <span>Start Free — No Card</span>
-                <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </motion.button>
-            )}
-            <ConsoleButton variant="secondary" size="lg"
-              icon={<Building2 className="w-4 h-4 text-[var(--fb-primary)]" />}
-              onClick={() => onSelectRole('CENTER_ADMIN')}
-              className="w-full sm:w-auto justify-center hover:-translate-y-0.5">
-              Open Admin Console Demo
-            </ConsoleButton>
-          </motion.div>
-
-          <motion.div variants={fadeUpLg} className="pt-10 sm:pt-14">
-            <div className="hover-lift bg-white/80 dark:bg-[#1C1C1E]/80 backdrop-blur-2xl border border-black/[0.06] dark:border-white/[0.08] rounded-3xl p-6 sm:p-8 max-w-4xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6 text-center shadow-[0_4px_30px_rgba(0,0,0,0.03)] dark:shadow-[0_4px_30px_rgba(0,0,0,0.4)]">
-              <div>
-                <div className={`${stat} text-[#1D1D1F] dark:text-white`}><CountUp value={450} suffix="+" /></div>
-                <div className={statLabel}>Coaching Centers Active</div>
-              </div>
-              <div>
-                <div className={`${stat} text-[var(--fb-accent)]`}><CountUp value={4.8} decimals={1} prefix="₹" suffix=" Cr+" /></div>
-                <div className={statLabel}>UPI Fees Reconciled</div>
-              </div>
-              <div>
-                <div className={`${stat} text-[var(--fb-primary)]`}><CountUp value={20} prefix="< " suffix=" sec" /></div>
-                <div className={statLabel}>1-Tap Batch Attendance</div>
-              </div>
-              <div>
-                <div className={stat}><span className="text-gradient-brand"><CountUp value={99.8} decimals={1} suffix="%" /></span></div>
-                <div className={statLabel}>Parent Transparency Rate</div>
-              </div>
+            <div id="audience-paths" className="mt-7 grid gap-3 sm:grid-cols-2">
+              <a href="/for-institutes" className="group rounded-xl border border-black/10 bg-white p-4 transition hover:border-[var(--fb-primary)] dark:border-white/10 dark:bg-[#222326]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--fb-primary)]">For institutes</span>
+                <span className="mt-2 flex items-center justify-between gap-3 text-base font-bold text-[#202124] dark:text-white">
+                  Manage your coaching
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </span>
+                <span className="mt-1 block text-sm leading-5 text-[#5F6368] dark:text-[#B8B8BD]">Batches, attendance, fees and exam papers.</span>
+              </a>
+              <a href="/for-learners" className="group rounded-xl border border-black/10 bg-white p-4 transition hover:border-[var(--fb-primary)] dark:border-white/10 dark:bg-[#222326]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--fb-primary)]">For learners</span>
+                <span className="mt-2 flex items-center justify-between gap-3 text-base font-bold text-[#202124] dark:text-white">
+                  Stay on top of class
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                </span>
+                <span className="mt-1 block text-sm leading-5 text-[#5F6368] dark:text-[#B8B8BD]">Schedules, homework, institute tests and results.</span>
+              </a>
             </div>
-          </motion.div>
-        </motion.div>
+            <a href="/exam-paper-studio" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[var(--fb-primary)] hover:underline">
+              Explore Exam Paper Studio <ArrowRight className="h-4 w-4" />
+            </a>
+          </div>
+
+          <figure className="m-0 overflow-hidden rounded-xl bg-[#E9E6DF]">
+            <img
+              src={getVisualAsset('teacher-lecture')}
+              alt="A teacher leading a classroom lesson"
+              className="aspect-[4/3] w-full object-cover"
+            />
+            <figcaption className="border-t border-black/10 bg-white px-4 py-3 text-sm font-medium text-[#3C4043] dark:border-white/10 dark:bg-[#222326] dark:text-[#E8EAED]">
+              Tools for the people behind every coaching classroom
+            </figcaption>
+          </figure>
+        </div>
       </section>
 
-      {/* Funky marquee ticker — free-core attitude on repeat */}
-      <div className="relative z-10 bg-white dark:bg-[#1C1C1E]">
-        <div className="rotate-[-1.1deg] scale-[1.02] bg-gradient-to-r from-[#4F46E5] via-[#7C3AED] to-[#EA580C] text-white py-2.5 shadow-[0_10px_30px_rgba(79,70,229,0.35)]">
-          <MarqueeStrip tone="brand" className="py-0 text-white" />
-        </div>
-      </div>
-
-      {/* Hero brand illustration — the VidyaOS learning constellation */}
-      <section className="relative -mt-6 sm:-mt-12 pb-6 sm:pb-10 max-w-5xl mx-auto px-4 lg:px-8 space-y-6">
-        <Reveal variant="scale">
-          <div className="relative rounded-[32px] border border-black/[0.06] dark:border-white/[0.08] bg-white/70 dark:bg-[#1C1C1E]/60 backdrop-blur-xl p-3 sm:p-6 shadow-[0_24px_70px_-24px_rgba(79,70,229,0.35)]">
-            <HeroIllustration />
-          </div>
-        </Reveal>
-
-        {/* Authentic Classroom & Coaching Photography Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {[
-            {
-              src: getVisualAsset('classroom-mentoring'),
-              title: 'Classroom Mentoring',
-              subtitle: 'Batch attendance & live engagement'
-            },
-            {
-              src: getVisualAsset('collaborative-study'),
-              title: 'Collaborative Study',
-              subtitle: 'Doubt sessions & test analytics'
-            },
-            {
-              src: getVisualAsset('exam-readiness'),
-              title: 'Exam Readiness',
-              subtitle: 'Board & competitive test tracking'
-            }
-          ].map((photo) => (
-            <div
-              key={photo.title}
-              className="group relative h-44 rounded-2xl overflow-hidden border border-black/[0.08] dark:border-white/[0.1] bg-slate-100 dark:bg-slate-800 shadow-sm"
+      {/* Exam Paper Studio spotlight */}
+      <section id="exam-paper-studio" className="scroll-mt-24 py-12 sm:py-16 bg-white dark:bg-[#1C1C1E] border-y border-black/[0.08] dark:border-white/[0.08]">
+        <div className="max-w-6xl mx-auto px-4 lg:px-8 grid lg:grid-cols-[0.85fr_1.15fr] gap-8 lg:gap-12 items-center">
+          <Reveal className="space-y-4">
+            <p className={sectionTitle}>Test Studio · For in-house and competitive exams</p>
+            <h2 className={`${heading} font-funky`}>Build a paper around your institute’s format.</h2>
+            <p className={`text-[13px] sm:text-sm ${muted} leading-relaxed`}>
+              Start with an AI-analyzed reference paper, review its sections and marks, then prepare a branded paper for offline use. Keep the final format and questions under staff control.
+            </p>
+            <button
+              type="button"
+              onClick={onOpenPaperStudio}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--fb-primary)] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[var(--fb-primary-hover)] transition-colors"
             >
-              <img
-                src={photo.src}
-                alt={photo.title}
-                loading="lazy"
-                className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
-                onError={(e) => { (e.currentTarget as HTMLElement).style.display = 'none'; }}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
-              <div className="absolute bottom-3 left-3.5 right-3.5">
-                <div className="text-sm font-bold text-white">{photo.title}</div>
-                <div className="text-xs text-slate-200">{photo.subtitle}</div>
-              </div>
-            </div>
-          ))}
+              Open Test Studio <ArrowRight className="w-4 h-4" />
+            </button>
+            <a href="/exam-paper-studio" className="ml-3 inline-flex items-center gap-1 text-sm font-semibold text-[var(--fb-primary)] hover:underline">
+              See the full workflow <ArrowRight className="h-4 w-4" />
+            </a>
+          </Reveal>
+
+          <RevealGroup className="grid sm:grid-cols-3 gap-3">
+            {[
+              {
+                icon: Sparkles,
+                title: 'Analyze a reference',
+                text: 'Draft a reusable blueprint from an institute or exam paper, then review it before use.'
+              },
+              {
+                icon: BookOpen,
+                title: 'Prepare bilingual papers',
+                text: 'Build Hindi and English question content within the approved paper structure.'
+              },
+              {
+                icon: DownloadCloud,
+                title: 'Revise and export',
+                text: 'Give targeted question feedback, review the proposed edits, and export PDF or Word.'
+              }
+            ].map(item => {
+              const Icon = item.icon;
+              return (
+                <motion.article key={item.title} variants={fadeUp} className={`${card} rounded-2xl p-4 sm:p-5 space-y-3`}>
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--fb-primary-subtle)] text-[var(--fb-primary)]">
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <h3 className="text-sm font-bold">{item.title}</h3>
+                  <p className={`text-xs ${muted} leading-relaxed`}>{item.text}</p>
+                </motion.article>
+              );
+            })}
+          </RevealGroup>
         </div>
       </section>
 
       {/* Features */}
       <section id="features" className="scroll-mt-24 py-12 sm:py-20 max-w-7xl mx-auto px-4 lg:px-8 space-y-10 sm:space-y-12">
         <Reveal className="text-center max-w-2xl mx-auto space-y-2">
-          <h2 className={sectionTitle}>Engineered for Indian Realities</h2>
-          <p className={`${heading} font-funky`}>Everything You Need to Run Your Institute</p>
+          <h2 className={sectionTitle}>Institute operations</h2>
+          <p className={`${heading} font-funky`}>The work behind every class, in one place.</p>
           <p className={`text-[13px] sm:text-sm ${muted}`}>
             Built for how Indian coaching actually runs — cash/UPI reconciliations, multi-branch batches, instant parent communication.
           </p>
@@ -896,9 +802,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div id="interactive-demo" className="scroll-mt-24 max-w-6xl mx-auto px-4 lg:px-8 space-y-6 sm:space-y-8">
           <Reveal className="text-center max-w-2xl mx-auto space-y-2">
             <h2 className={sectionTitle}>Role-Based Console Experience</h2>
-            <p className={`${heading} font-funky`}>One Unified OS, Five Dedicated Workspaces</p>
+            <p className={`${heading} font-funky`}>See the work by role</p>
             <p className={`text-[13px] sm:text-sm ${muted}`}>
-              Each stakeholder gets a purpose-built workspace with isolated permissions, clean tabular data, and zero noise.
+              Preview how institute staff, teachers, parents and learners use their workspaces.
+            </p>
+            <p className="rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-100">
+              Illustrative preview: names, attendance, fee amounts, scores and dashboard metrics shown here are sample data, not live institute records.
             </p>
           </Reveal>
 
@@ -951,11 +860,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
 
               <button
-                onClick={() => onSelectRole(activePreviewTab)}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--fb-primary-subtle)] text-[var(--fb-primary)] border border-[var(--fb-primary-border)] hover:bg-[var(--fb-primary)] hover:text-white transition-colors duration-150 cursor-pointer flex-shrink-0 ml-auto sm:ml-0 active:scale-95"
+                onClick={() => loginRequiredForPreview ? onOpenLogin() : onSelectRole(activePreviewTab)}
+                disabled={platformOwnerAccessRequired}
+                title={platformOwnerAccessRequired ? 'Sign in with a platform-owner account to open this workspace.' : undefined}
+                aria-label={
+                  platformOwnerAccessRequired
+                    ? 'Platform-owner access required to launch this session'
+                    : loginRequiredForPreview
+                      ? 'Sign in to open this workspace'
+                      : 'Launch live session'
+                }
+                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--fb-primary-subtle)] text-[var(--fb-primary)] border border-[var(--fb-primary-border)] hover:bg-[var(--fb-primary)] hover:text-white transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--fb-primary-subtle)] disabled:hover:text-[var(--fb-primary)] flex-shrink-0 ml-auto sm:ml-0 active:scale-95"
               >
-                <span className="hidden sm:inline">Launch Live Session</span>
-                <span className="sm:hidden">Launch</span>
+                <span className="hidden sm:inline">{platformOwnerAccessRequired ? 'Owner Access Required' : loginRequiredForPreview ? 'Sign In to Open' : 'Launch Live Session'}</span>
+                <span className="sm:hidden">{platformOwnerAccessRequired ? 'Owner only' : loginRequiredForPreview ? 'Sign In' : 'Launch'}</span>
                 <ExternalLink className="w-3 h-3" />
               </button>
             </div>
@@ -1074,14 +992,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
-      {/* Calculator */}
+      {/* Fee planning calculator */}
       <section id="fee-calculator" className="scroll-mt-24 py-12 sm:py-20 bg-white dark:bg-[#1C1C1E] border-y border-black/[0.08] dark:border-white/[0.08] transition-colors">
         <div id="roi-calculator" className="scroll-mt-24 max-w-5xl mx-auto px-4 lg:px-8 space-y-8 sm:space-y-10">
           <Reveal className="text-center max-w-2xl mx-auto space-y-2">
-            <h2 className={sectionTitle}>Course Fee Recovery Estimator</h2>
-            <p className={`${heading} font-funky`}>Calculate Your Recovered Fee Leakage</p>
+            <h2 className={sectionTitle}>Fee planning calculator</h2>
+            <p className={`${heading} font-funky`}>Estimate monthly fee volume</p>
             <p className={`text-[13px] sm:text-sm ${muted}`}>
-              Indian coaching & education centers typically lose 8–12% of total collections to delayed payments, uncollected dues, and lost receipts.
+              Adjust the student count and average monthly fee to see the total billed amount represented by those inputs.
             </p>
           </Reveal>
 
@@ -1122,46 +1040,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <div className={`p-3.5 rounded-lg ${card} text-[13px] sm:text-xs ${muted} flex items-start gap-2.5`}>
                 <TrendingUp className="w-4 h-4 text-[var(--fb-primary)] shrink-0 mt-0.5" />
                 <span>
-                  Automatic UPI payment links & automated WhatsApp reminders achieve an average <strong>92% on-time collection rate</strong> within 5 days of invoice dispatch.
+                  This is a simple planning calculation. It does not estimate collections, recovered fees or savings.
                 </span>
               </div>
             </div>
 
             <div className={`lg:col-span-5 ${card} p-5 sm:p-6 rounded-xl space-y-4 text-center hover-lift hover:border-[var(--fb-primary-border)] dark:hover:border-[var(--fb-primary-border)]`}>
               <div>
-                <span className={`text-[10px] ${muted} font-semibold uppercase tracking-wider`}>Total Monthly Revenue</span>
-                <div className="text-2xl font-bold font-google-sans mt-1 break-words">₹<AnimatedNumber value={totalMonthlyCollection} format={fmtINR} /></div>
+                <span className={`text-[10px] ${muted} font-semibold uppercase tracking-wider`}>Monthly fee volume at these inputs</span>
+                <div className="text-2xl font-bold font-google-sans mt-1 break-words">₹<AnimatedNumber value={monthlyFeeVolume} format={fmtINR} /></div>
+                <span className={`text-[10px] ${muted}`}>{studentCount} students × ₹{monthlyFee.toLocaleString('en-IN')} average monthly fee</span>
               </div>
 
-              <div className="p-4 bg-[#E6F4EA] dark:bg-emerald-950/40 rounded-xl border border-[#CEEAD6] dark:border-emerald-800/40 transition-transform duration-200 hover:scale-[1.015]">
-                <span className="text-xs text-[#188038] dark:text-[#81C995] font-semibold block">Estimated Fee Leakage Recovered</span>
-                <div className="text-2xl sm:text-3xl font-bold font-google-sans text-[#188038] dark:text-[#81C995] mt-1 break-words">
-                  + ₹<AnimatedNumber value={estimatedRecoveredLeakage} format={fmtINR} />
-                </div>
-                <span className={`text-[10px] ${muted}`}>
-                  per month · applies a {(leakageRate * 100).toFixed(1)}% leakage rate (industry range 8–12%)
-                </span>
-              </div>
-
-              <div className={`p-3 rounded-xl border text-left flex items-center justify-between gap-2 transition-shadow duration-200 hover:shadow-md ${
-                forecastTier.tone === 'free'
-                  ? 'bg-[#EAF4FF] dark:bg-blue-950/40 border-[var(--fb-primary-border)]'
-                  : forecastTier.tone === 'mid'
-                    ? 'bg-[#E6F4EA] dark:bg-emerald-950/40 border-[#CEEAD6] dark:border-emerald-800/40'
-                    : 'bg-[#FBF3E4] dark:bg-[#3A2A16] border-amber-400/60'
-              }`}>
-                <div>
-                  <span className="text-[10px] font-bold text-[var(--fb-primary)] uppercase tracking-wider block">Your Recommended Plan</span>
-                  <span className="text-xs font-bold">{forecastTier.label} · {forecastTier.detail}</span>
-                </div>
-                <span className={`text-xs font-bold shrink-0 ${forecastTier.tone === 'free' ? 'text-[var(--fb-primary)]' : forecastTier.tone === 'mid' ? 'text-[#188038] dark:text-[#30D158]' : 'text-[#9A5B00] dark:text-[#FBBF24]'}`}>{forecastTier.price}</span>
-              </div>
-
-              <div className="text-xs text-[var(--fb-primary)] font-semibold">⚡ ~<AnimatedNumber value={staffHoursSaved} format={fmtInt} /> Staff Hours Saved Every Month</div>
-
-              <ConsoleButton variant="primary" size="md" onClick={registerCenter} className="w-full justify-center">
-                Start 14-Day Free Trial
-              </ConsoleButton>
+              <p className={`text-[11px] ${muted}`}>Actual amounts billed and received depend on your institute’s fees, discounts, arrears and payment timing.</p>
+              <a href="#pricing-tiers" className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--fb-primary)] hover:underline">
+                View plans and pricing <ArrowRight className="h-4 w-4" />
+              </a>
             </div>
           </Reveal>
         </div>
@@ -1174,10 +1068,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <h2 className={sectionTitle}>Simple, transparent coaching pricing</h2>
             <p className={`${heading} font-funky`}>Plans built for Indian tuition &amp; coaching centers</p>
             <p className={`text-[13px] sm:text-sm ${muted}`}>
-              Start with a 14-day free trial. Save up to 33% with annual billing, and add metered Cloud Store upgrades only when needed.
+              Optional paid plans start at ₹499/month with a 14-day trial. Metered cloud add-ons are separate.
             </p>
           </div>
         </Reveal>
+
+        <div className="max-w-5xl mx-auto rounded-2xl border border-[var(--fb-primary-border)] bg-[var(--fb-primary-subtle)] px-4 py-3 sm:px-5 sm:py-4 text-[13px] sm:text-sm">
+          <strong className="text-[var(--fb-primary)]">Free core ERP:</strong>{' '}
+          <span className={muted}>free forever for up to 150 students and 2 branches. Paid bundles below are optional and are not required to use the free core.</span>
+        </div>
 
         <RevealGroup className="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-5xl mx-auto items-stretch">
           {pricingPlans.map(plan => (
@@ -1357,48 +1256,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </RevealGroup>
       </section>
 
-      {/* Final CTA */}
-      <section className="relative overflow-hidden py-14 sm:py-24 text-white">
-        <div aria-hidden="true" className="absolute inset-0 gradient-brand" />
-        <div aria-hidden="true" className="absolute inset-0 bg-[#0B0A1F]/70" />
-        <div aria-hidden="true" className="absolute -top-20 -left-24 -right-24 h-72 rounded-full bg-[radial-gradient(circle,rgba(251,146,60,0.32),transparent_65%)] blur-3xl animate-float" />
-        <div aria-hidden="true" className="absolute inset-0 bg-dot-grid opacity-20" />
-        <div aria-hidden="true" className="absolute top-8 -right-8 sm:right-12 rotate-12 rounded-full border-[3px] border-[#FDBA74]/70 text-[#FDBA74] font-funky font-extrabold uppercase tracking-[0.18em] text-xs px-4 py-2 opacity-70">
-          Free · Forever
+      <section className="bg-[#202124] py-12 text-white sm:py-16">
+        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+          <div className="max-w-2xl">
+            <p className="text-sm font-semibold text-white/70">For coaching teams</p>
+            <h2 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">See how VidyaOS fits your institute.</h2>
+            <p className="mt-3 text-sm leading-6 text-white/75">
+              Explore institute operations, the learner portal and the exam-paper workflow.
+            </p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <a href="/for-institutes" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-[#202124] hover:bg-white/90">
+              For institutes <ArrowRight className="h-4 w-4" />
+            </a>
+            <a href="/exam-paper-studio" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/30 px-4 py-2.5 text-sm font-semibold text-white hover:bg-white/10">
+              Exam Paper Studio <ArrowRight className="h-4 w-4" />
+            </a>
+          </div>
         </div>
-
-        <Reveal variant="up-lg" className="relative z-10 max-w-4xl mx-auto px-4 text-center space-y-6">
-          <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-semibold text-[#FDBA74]">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Set up in under 60 seconds</span>
-          </div>
-          <h2 className="font-funky text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05]">
-            Your institute, minus the{' '}
-            <span className="text-[#FDBA74]">paper madness.</span> 🎉
-          </h2>
-          <p className="text-[13px] sm:text-sm text-white/70 max-w-xl mx-auto leading-relaxed">
-            Join hundreds of Indian coaching & education centers running attendance, fees and parents on one free console.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 w-full max-w-sm sm:max-w-none mx-auto">
-            <ConsoleButton variant="primary" size="lg" iconRight={<ArrowRight className="w-4 h-4" />}
-              onClick={() => onSelectRole('CENTER_ADMIN')}
-              className="w-full sm:w-auto justify-center hover:-translate-y-0.5 hover:shadow-[0_14px_36px_rgba(79,70,229,0.6)]">
-              Launch Live Center Admin Demo
-            </ConsoleButton>
-            <ConsoleButton variant="secondary" size="lg" onClick={onEnterApp}
-              className="w-full sm:w-auto justify-center bg-white/10 text-white border-white/20 hover:bg-white/20 hover:text-white hover:-translate-y-0.5 dark:bg-white/10 dark:text-white">
-              Enter VidyaOS Application
-            </ConsoleButton>
-          </div>
-        </Reveal>
       </section>
-
-      {/* Bottom marquee — send-off on the funky wall */}
-      <div className="bg-white dark:bg-[#1C1C1E]">
-        <div className="rotate-[0.8deg] scale-[1.02] bg-gradient-to-r from-[#EA580C] via-[#4F46E5] to-[#7C3AED] text-white py-2.5">
-          <MarqueeStrip tone="brand" className="py-0 text-white" />
-        </div>
-      </div>
 
       {/* Footer */}
       <footer className={`bg-white dark:bg-[#1C1C1E] border-t border-black/[0.08] dark:border-white/[0.08] py-8 px-4 lg:px-8 text-xs ${muted}`}>

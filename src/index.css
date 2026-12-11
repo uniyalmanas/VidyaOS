@@ -1,8 +1,14 @@
 @import "tailwindcss";
+@import "@fontsource/noto-sans-devanagari/400.css";
+@import "@fontsource/noto-sans-devanagari/700.css";
 
 @variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 @layer base {
+  [lang="hi"] {
+    font-family: "Noto Sans Devanagari", "Noto Sans", sans-serif;
+  }
+
   :root {
     color-scheme: light;
     /* ============================================================
@@ -102,9 +108,12 @@
     min-height: 100vh;
     background-color: var(--fb-bg-app);
     background-image:
-      radial-gradient(at 8% 0%, rgba(99, 102, 241, 0.06) 0px, transparent 50%),
+      radial-gradient(at 8% 0%, rgba(99, 102, 241, 0.065) 0px, transparent 50%),
       radial-gradient(at 92% 8%, rgba(20, 184, 166, 0.055) 0px, transparent 48%),
-      radial-gradient(at 50% 96%, rgba(244, 63, 94, 0.045) 0px, transparent 52%);
+      radial-gradient(at 50% 96%, rgba(245, 158, 11, 0.045) 0px, transparent 52%),
+      linear-gradient(rgba(37, 99, 235, 0.016) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(37, 99, 235, 0.016) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 100% 100%, 32px 32px, 32px 32px;
     background-attachment: fixed;
     color: var(--fb-text-primary);
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -203,6 +212,97 @@
 }
 
 @layer utilities {
+  /* VidyaOS shared workspace polish */
+  .vidya-metric::before {
+    content: "";
+    position: absolute;
+    inset: 12px auto 12px 0;
+    width: 3px;
+    border-radius: 0 999px 999px 0;
+    background: var(--fb-primary);
+    opacity: 0.75;
+  }
+
+  .vidya-metric:nth-child(2n)::before {
+    background: var(--fb-accent);
+  }
+
+  .vidya-metric:hover {
+    transform: translateY(-2px);
+  }
+
+  .vidya-console-card {
+    box-shadow: var(--fb-shadow-xs), 0 12px 32px -30px rgba(15, 23, 42, 0.35);
+  }
+
+  .vidya-console-card header {
+    background: linear-gradient(180deg, var(--fb-bg-surface) 0%, rgba(248, 250, 252, 0.38) 100%);
+  }
+
+  .dark .vidya-console-card header {
+    background: linear-gradient(180deg, var(--fb-bg-surface) 0%, rgba(255, 255, 255, 0.018) 100%);
+  }
+
+  .vidya-page-header h1 {
+    text-wrap: balance;
+  }
+
+  .vidya-data-table tbody tr {
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+  }
+
+  .vidya-data-table tbody tr:hover {
+    box-shadow: inset 3px 0 0 var(--fb-primary-border);
+  }
+
+  .vidya-console-button:not(:disabled):hover {
+    transform: translateY(-1px);
+  }
+
+  .vidya-console-button:not(:disabled):active {
+    transform: translateY(0) scale(0.985);
+  }
+
+  .vidya-active-nav::after {
+    content: "";
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.88);
+    transform: translateY(-50%);
+  }
+
+  .vidya-portal-hero {
+    background-image:
+      radial-gradient(circle at 0% 0%, rgba(37, 99, 235, 0.08) 0%, transparent 45%),
+      radial-gradient(circle at 100% 100%, rgba(245, 158, 11, 0.075) 0%, transparent 45%),
+      linear-gradient(rgba(37, 99, 235, 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(37, 99, 235, 0.025) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 24px 24px, 24px 24px;
+  }
+
+  .dark .vidya-portal-hero {
+    background-image:
+      radial-gradient(circle at 0% 0%, rgba(59, 130, 246, 0.14) 0%, transparent 48%),
+      radial-gradient(circle at 100% 100%, rgba(245, 158, 11, 0.1) 0%, transparent 48%),
+      linear-gradient(rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 24px 24px, 24px 24px;
+  }
+
+  .vidya-portal-hero::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 16px;
+    bottom: 16px;
+    width: 3.5px;
+    border-radius: 0 999px 999px 0;
+    background: linear-gradient(180deg, var(--fb-primary) 0%, var(--fb-accent) 100%);
+  }
   /* Distinctive product typography — Plus Jakarta Sans & Outfit */
   .font-apple-display,
   .font-display {
@@ -949,6 +1049,10 @@
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
   body * {
     visibility: hidden;
   }
@@ -962,5 +1066,6 @@
     width: 100%;
     background-color: white !important;
     color: black !important;
+    font-family: "Noto Sans Devanagari", Arial, sans-serif !important;
   }
 }

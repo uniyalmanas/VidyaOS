@@ -165,6 +165,34 @@ export const PROGRAM_TRACKS: ProgramTrack[] = [
     subjects: ['Indian Polity', 'History', 'Geography', 'Economy', 'Environment & Ecology', 'Current Affairs', 'CSAT / Aptitude', 'Essay & Ethics']
   },
   {
+    id: 'Uttarakhand Govt Exams',
+    label: 'Uttarakhand Govt Exams (UKPSC / UKSSSC)',
+    category: 'Government Exams',
+    levels: ['UKPSC PCS Prelims', 'UKPSC PCS Mains', 'UKSSSC Group C', 'UKSSSC Patwari / Lekhpal', 'UKSSSC VDO', 'UKSSSC Junior Assistant', 'UK RO/ARO', 'UK Police Constable', 'UK SI'],
+    subjects: ['Uttarakhand GK', 'General Studies', 'Hindi', 'Reasoning', 'Quantitative Aptitude', 'General Science', 'Current Affairs']
+  },
+  {
+    id: 'UKPSC',
+    label: 'UKPSC (Uttarakhand PSC)',
+    category: 'Government Exams',
+    levels: ['UKPSC PCS Prelims', 'UKPSC PCS Mains', 'UKPSC Upper PCS', 'UKPSC Lower PCS', 'UKPSC RO/ARO'],
+    subjects: ['General Studies', 'Uttarakhand GK', 'History', 'Polity', 'Geography', 'Economy', 'Hindi', 'Current Affairs']
+  },
+  {
+    id: 'UKSSSC',
+    label: 'UKSSSC (Uttarakhand Subordinate Services)',
+    category: 'Government Exams',
+    levels: ['UKSSSC Group C', 'Patwari / Lekhpal', 'VDO', 'Junior Assistant', 'Graduate Level', 'Lab Assistant'],
+    subjects: ['Uttarakhand GK', 'General Hindi', 'General Knowledge', 'Reasoning', 'Quantitative Aptitude', 'Current Affairs']
+  },
+  {
+    id: 'Uttarakhand Police & SI',
+    label: 'Uttarakhand Police / SI / Constable',
+    category: 'Government Exams',
+    levels: ['Uttarakhand Police Constable', 'Uttarakhand SI', 'Fireman', 'Jail Warder', 'IRB'],
+    subjects: ['General Knowledge', 'Uttarakhand GK', 'Reasoning', 'Mathematics', 'Hindi', 'Current Affairs']
+  },
+  {
     id: 'Defence',
     label: 'Defence (NDA / CDS / AFCAT)',
     category: 'Government Exams',

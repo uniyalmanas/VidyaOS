@@ -58,7 +58,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   return (
     <Component
       onClick={onClick}
-      className={`group flex h-full flex-col rounded-[var(--ui-radius-card)] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] p-3.5 text-left transition-all duration-200 shadow-xs ${
+      className={`vidya-metric group relative flex h-full flex-col overflow-hidden rounded-[12px] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] p-3.5 text-left transition-all duration-200 shadow-xs ${
         onClick
           ? 'cursor-pointer hover:border-[var(--fb-primary-border)] hover:shadow-md hover:-translate-y-0.5'
           : ''

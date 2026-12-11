@@ -1,7 +1,11 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { AttendanceRecord, AttendanceStatus, Batch, Branch, Organization, User } from '../../types';
 import { MOCK_ATTENDANCE } from '../../data/mockData';
-import { subscribeAttendancePaginated, persistAttendanceToFirestore } from '../../lib/firestoreService';
+import {
+  subscribeAttendanceForStudents,
+  subscribeAttendancePaginated,
+  persistAttendanceToFirestore
+} from '../../lib/firestoreService';
 
 export interface AttendanceContextType {
   attendanceRecords: AttendanceRecord[];
@@ -19,6 +23,7 @@ interface AttendanceProviderProps {
   currentUser: User;
   batches: Batch[];
   isPlatformOwner: boolean;
+  studentIds: string[];
   children: React.ReactNode;
 }
 
@@ -28,12 +33,22 @@ export const AttendanceProvider: React.FC<AttendanceProviderProps> = ({
   currentUser,
   batches,
   isPlatformOwner,
+  studentIds,
   children
 }) => {
+  const isLearnerAccount = currentUser.role === 'STUDENT' || currentUser.role === 'PARENT';
+  const filterAttendanceForAccount = useCallback((records: AttendanceRecord[]) => {
+    if (!isLearnerAccount) return records;
+    return records.filter(record =>
+      record.orgId === currentOrg.id && studentIds.includes(record.studentId)
+    );
+  }, [currentOrg.id, isLearnerAccount, studentIds]);
+
   const [attendanceRecords, setAttendanceRecords] = useState<AttendanceRecord[]>(() => {
     // DEV-only mirror; production boots from Firestore (persistent cache) alone.
     const saved = import.meta.env.DEV ? localStorage.getItem('vidyaos_attendance') : null;
-    return saved ? JSON.parse(saved) : (import.meta.env.DEV ? MOCK_ATTENDANCE : []);
+    const records = saved ? JSON.parse(saved) as AttendanceRecord[] : (import.meta.env.DEV ? MOCK_ATTENDANCE : []);
+    return filterAttendanceForAccount(records);
   });
 
   // DEV-only mirror — attendance is PII and must not outlive a logout in prod.
@@ -51,6 +66,23 @@ export const AttendanceProvider: React.FC<AttendanceProviderProps> = ({
   useEffect(() => {
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
 
+    if (isLearnerAccount) {
+      const unsubscribe = subscribeAttendanceForStudents(
+        data => {
+          setAttendanceRecords(filterAttendanceForAccount(data));
+          setAttendanceHasMore(false);
+        },
+        currentOrg.id,
+        studentIds
+      );
+      attendanceHandleRef.current = {
+        unsubscribe,
+        loadMore: () => Promise.resolve(0),
+        hasMore: () => false
+      };
+      return () => unsubscribe();
+    }
+
     const handle = subscribeAttendancePaginated((data, meta) => {
       if (data) {
         setAttendanceRecords(data);
@@ -65,7 +97,7 @@ export const AttendanceProvider: React.FC<AttendanceProviderProps> = ({
         attendanceHandleRef.current = null;
       }
     };
-  }, [currentOrg.id, isPlatformOwner]);
+  }, [currentOrg.id, currentUser.role, filterAttendanceForAccount, isLearnerAccount, isPlatformOwner, studentIds]);
 
   /**
    * G1 — fetch the next page of attendance on demand. Returns how many records
@@ -78,9 +110,11 @@ export const AttendanceProvider: React.FC<AttendanceProviderProps> = ({
 
   // Multi-Tenant Isolation: Filtered data views
   const tenantAttendance = useMemo(() => {
-    if (isPlatformOwner) return attendanceRecords;
-    return attendanceRecords.filter(a => a.orgId === currentOrg.id);
-  }, [attendanceRecords, currentOrg.id, isPlatformOwner]);
+    const tenantRecords = isPlatformOwner
+      ? attendanceRecords
+      : attendanceRecords.filter(a => a.orgId === currentOrg.id);
+    return filterAttendanceForAccount(tenantRecords);
+  }, [attendanceRecords, currentOrg.id, filterAttendanceForAccount, isPlatformOwner]);
 
   const markAttendance = ({ batchId, studentId, date, status, remarks }: { batchId: string; studentId: string; date: string; status: AttendanceStatus; remarks?: string }) => {
     const existing = attendanceRecords.find(

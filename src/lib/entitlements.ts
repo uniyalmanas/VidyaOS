@@ -35,6 +35,15 @@ export const FREE_ENTITLEMENTS: Entitlements = {
   brandedApp: false,
   videoMinutes: 0,
   aiCredits: 0,
+  // Exam/Test Studio (all plans get features; limits differ)
+  maxTestCreators: 2,
+  maxQuestionBankSize: 500,
+  maxAiQuestionsPerMonth: 100,
+  maxDocScansPerMonth: 50,
+  maxPapersPerMonth: 30,
+  maxActiveOnlineTests: 5,
+  maxOnlineAttemptsPerMonth: 300,
+  maxExamExportsPerMonth: 50,
   skus: []
 };
 
@@ -134,12 +143,25 @@ export function getCloudSku(id: CloudSkuId): CloudSku | undefined {
  * meta entry are grandfathered — treated as active forever — so pre-billing
  * data and demo orgs are never silently stripped.
  */
+
+/** Exam/Test Studio quotas per plan (all features available on every plan; quotas differ). */
+export const EXAM_PLAN_QUOTAS: Record<'starter' | 'growth' | 'pro', Pick<Entitlements,
+  'maxTestCreators' | 'maxQuestionBankSize' | 'maxAiQuestionsPerMonth' | 'maxDocScansPerMonth' |
+  'maxPapersPerMonth' | 'maxActiveOnlineTests' | 'maxOnlineAttemptsPerMonth' | 'maxExamExportsPerMonth'
+>> = {
+  starter: { maxTestCreators: 2, maxQuestionBankSize: 500, maxAiQuestionsPerMonth: 100, maxDocScansPerMonth: 50, maxPapersPerMonth: 30, maxActiveOnlineTests: 5, maxOnlineAttemptsPerMonth: 300, maxExamExportsPerMonth: 50 },
+  growth:  { maxTestCreators: 10, maxQuestionBankSize: 5000, maxAiQuestionsPerMonth: 1000, maxDocScansPerMonth: 500, maxPapersPerMonth: 300, maxActiveOnlineTests: 25, maxOnlineAttemptsPerMonth: 5000, maxExamExportsPerMonth: 500 },
+  pro:     { maxTestCreators: UNLIMITED, maxQuestionBankSize: 50000, maxAiQuestionsPerMonth: 10000, maxDocScansPerMonth: 5000, maxPapersPerMonth: UNLIMITED, maxActiveOnlineTests: UNLIMITED, maxOnlineAttemptsPerMonth: 50000, maxExamExportsPerMonth: UNLIMITED }
+};
 export function resolveEntitlements(org: Partial<Organization> | null | undefined): Entitlements {
   const base: Entitlements = { ...FREE_ENTITLEMENTS, skus: [] };
 
   // Legacy pre-cloud orgs stored caps directly on the organisation.
   if (org?.maxStudents && org.maxStudents > 0) base.maxStudents = org.maxStudents;
   if (org?.maxBranches && org.maxBranches > 0) base.maxBranches = org.maxBranches;
+  // Plan-based exam quotas (all plans get features; limits differ).
+  const planId = (org?.planId as 'starter' | 'growth' | 'pro' | undefined);
+  if (planId && EXAM_PLAN_QUOTAS[planId]) Object.assign(base, EXAM_PLAN_QUOTAS[planId]);
 
   const overrides: Partial<Entitlements> = org?.entitlements || {};
   const merged: Entitlements = {

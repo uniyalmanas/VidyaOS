@@ -1,17 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
-  Sparkles,
   Calendar,
   Users,
   BookOpen,
   Plus,
   CreditCard,
   QrCode,
-  ShieldCheck,
-  GraduationCap
+  GraduationCap,
+  Clock3,
+  IndianRupee,
+  Sparkles
 } from 'lucide-react';
 import { ConsoleButton } from '../ui';
-import { getVisualAsset } from '../../lib/visualAssets';
 import type { Organization, FeeInvoice } from '../../types';
 
 interface OverviewWelcomeBannerProps {
@@ -22,8 +22,12 @@ interface OverviewWelcomeBannerProps {
   formattedTodayDate: string;
   invoices: FeeInvoice[];
   onAdmitStudent: () => void;
+  onOpenTestStudio: () => void;
   onRecordFee: () => void;
   onOpenDeskQr: () => void;
+  onFillDemoData?: () => void;
+  isSeedingDemoData?: boolean;
+  isShowcaseSession?: boolean;
   className?: string;
 }
 
@@ -34,56 +38,41 @@ function getTimeOfDayGreeting(): string {
   return 'Good evening';
 }
 
-const BANNER_IMAGES = [
-  {
-    src: getVisualAsset('classroom-mentoring'),
-    alt: 'Indian coaching teacher mentoring students in classroom',
-    caption: 'Interactive Classroom Mentoring'
-  },
-  {
-    src: getVisualAsset('collaborative-study'),
-    alt: 'Students collaborating together in coaching session',
-    caption: 'Peer Learning & Doubt Solving'
-  }
-];
-
 export const OverviewWelcomeBanner: React.FC<OverviewWelcomeBannerProps> = ({
   currentOrg,
   isStaff,
   activeBatchesCount,
   totalStudents,
   formattedTodayDate,
+  invoices,
   onAdmitStudent,
+  onOpenTestStudio,
   onRecordFee,
   onOpenDeskQr,
+  onFillDemoData,
+  isSeedingDemoData = false,
+  isShowcaseSession = false,
   className = ''
 }) => {
-  const [photoLoaded, setPhotoLoaded] = useState(false);
-  const [photoIndex, setPhotoIndex] = useState(0);
-  const [allPhotosFailed, setAllPhotosFailed] = useState(false);
   const greeting = getTimeOfDayGreeting();
-  const activePhoto = BANNER_IMAGES[photoIndex];
-
-  const handlePhotoError = () => {
-    if (photoIndex < BANNER_IMAGES.length - 1) {
-      setPhotoIndex(prev => prev + 1);
-      setPhotoLoaded(false);
-    } else {
-      setAllPhotosFailed(true);
-    }
-  };
+  const pendingInvoices = invoices.filter(invoice =>
+    invoice.status === 'pending' || invoice.status === 'partially_paid' || invoice.status === 'overdue'
+  );
+  const pendingAmount = pendingInvoices.reduce(
+    (sum, invoice) => sum + Math.max(0, invoice.netAmount - invoice.paidAmount),
+    0
+  );
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-xs ${className}`}
+      className={`vidya-portal-hero relative overflow-hidden rounded-[12px] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] shadow-xs ${className}`}
     >
       <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6">
         {/* Left: Institute Context, Metrics & Primary Actions */}
         <div className="space-y-3 flex-1 min-w-0">
           {/* Top Pill / Session Badge */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25">
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+            <span className="inline-flex items-center gap-1.5 border-l-2 border-amber-500 pl-2 text-xs font-bold uppercase tracking-[0.12em] text-amber-700 dark:text-amber-300">
               <span>
                 {greeting}, {isStaff ? 'Desk Coordinator' : 'Institute Director'}
               </span>
@@ -94,18 +83,20 @@ export const OverviewWelcomeBanner: React.FC<OverviewWelcomeBannerProps> = ({
             </span>
           </div>
 
-          {/* Institute Title & Verified Badge */}
+          {/* Institute Title & Demo Badge */}
           <div className="flex items-center gap-2.5 flex-wrap">
             <h1 className="text-2xl sm:text-[28px] leading-tight font-bold font-display tracking-tight text-[var(--fb-text-primary)]">
               {currentOrg.name}
             </h1>
-            <span
-              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 px-2.5 py-0.5 rounded-md border border-emerald-500/20"
-              title="Verified Educational Institute"
-            >
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Verified Coaching</span>
-            </span>
+            {isShowcaseSession && (
+              <span
+                className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 dark:text-amber-200 bg-amber-500/10 px-2.5 py-0.5 rounded-md border border-amber-500/20"
+                title="This workspace uses sample data for a local walkthrough. Use Reset Showcase Data to restore it."
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-300" />
+                <span>Showcase Demo · Local Sample Data</span>
+              </span>
+            )}
           </div>
 
           {/* Quick Metrics & Date Subtitle */}
@@ -141,6 +132,16 @@ export const OverviewWelcomeBanner: React.FC<OverviewWelcomeBannerProps> = ({
             <ConsoleButton
               variant="secondary"
               size="sm"
+              icon={<Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+              onClick={onOpenTestStudio}
+              title="Create and format an exam paper"
+            >
+              Create Exam Paper
+            </ConsoleButton>
+
+            <ConsoleButton
+              variant="secondary"
+              size="sm"
               icon={<CreditCard className="w-4 h-4 text-amber-500" />}
               onClick={onRecordFee}
             >
@@ -156,47 +157,60 @@ export const OverviewWelcomeBanner: React.FC<OverviewWelcomeBannerProps> = ({
             >
               Desk QR
             </ConsoleButton>
+
+            {import.meta.env.DEV && (isShowcaseSession || !isStaff) && onFillDemoData && (
+              <ConsoleButton
+                variant="secondary"
+                size="sm"
+                icon={<Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />}
+                onClick={onFillDemoData}
+                disabled={isSeedingDemoData}
+                title={isShowcaseSession
+                  ? 'Restore local sample data without writing to Firebase'
+                  : 'Populate this institute with sample batches, students, fees, exams & attendance'}
+              >
+                {isSeedingDemoData
+                  ? 'Filling Demo Data…'
+                  : isShowcaseSession ? 'Reset Showcase Data' : 'Fill Demo Data'}
+              </ConsoleButton>
+            )}
           </div>
         </div>
 
-        {/* Right: Crisp, Full-Visibility Educational Photograph */}
-        <div className="relative w-full lg:w-[310px] xl:w-[350px] h-40 sm:h-44 flex-shrink-0 rounded-xl overflow-hidden border border-[var(--fb-border)] bg-slate-100 dark:bg-slate-800 shadow-sm group">
-          {!photoLoaded && !allPhotosFailed && (
-            <div className="absolute inset-0 animate-pulse bg-slate-200 dark:bg-slate-800" />
-          )}
-
-          {!allPhotosFailed ? (
-            <img
-              src={activePhoto.src}
-              alt={activePhoto.alt}
-              onLoad={() => setPhotoLoaded(true)}
-              onError={handlePhotoError}
-              className={`w-full h-full object-cover object-center transition-all duration-500 group-hover:scale-[1.03] ${
-                photoLoaded ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-blue-600/15 via-indigo-500/10 to-amber-500/15 p-4 text-center">
-              <GraduationCap className="w-10 h-10 text-[var(--fb-primary)] mb-1.5" />
-              <span className="text-xs font-semibold text-[var(--fb-text-primary)]">
-                {currentOrg.name}
+        {/* Institute desk summary: deliberately operational, not decorative */}
+        <aside className="w-full flex-shrink-0 border-t border-[var(--fb-border)] pt-3 lg:w-[330px] lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[var(--fb-text-muted)]">
+              Today at the institute
+            </span>
+            <Clock3 className="h-4 w-4 text-[var(--fb-accent)]" />
+          </div>
+          <div className="divide-y divide-[var(--fb-border-subtle)] rounded-[10px] border border-[var(--fb-border)] bg-[var(--fb-bg-app)]">
+            <div className="grid grid-cols-[32px_1fr_auto] items-center gap-2 px-3 py-2.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-300">
+                <BookOpen className="h-3.5 w-3.5" />
               </span>
-              <span className="text-[11px] text-[var(--fb-text-secondary)]">
-                Session 2026–2027
-              </span>
+              <span className="text-xs font-medium text-[var(--fb-text-secondary)]">Active batches</span>
+              <strong className="text-sm tabular-nums text-[var(--fb-text-primary)]">{activeBatchesCount}</strong>
             </div>
-          )}
-
-          {/* Subtle bottom caption overlay */}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/80 via-slate-950/35 to-transparent px-3 py-2 flex items-center justify-between">
-            <span className="text-xs font-medium text-white truncate">
-              {activePhoto.caption}
-            </span>
-            <span className="text-[11px] font-semibold text-amber-300 bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-xs">
-              2026–27
-            </span>
+            <div className="grid grid-cols-[32px_1fr_auto] items-center gap-2 px-3 py-2.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-300">
+                <Users className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-xs font-medium text-[var(--fb-text-secondary)]">Learners enrolled</span>
+              <strong className="text-sm tabular-nums text-[var(--fb-text-primary)]">{totalStudents}</strong>
+            </div>
+            <div className="grid grid-cols-[32px_1fr_auto] items-center gap-2 px-3 py-2.5">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                <IndianRupee className="h-3.5 w-3.5" />
+              </span>
+              <span className="text-xs font-medium text-[var(--fb-text-secondary)]">Open collections</span>
+              <strong className="text-sm tabular-nums text-[var(--fb-text-primary)]">
+                ₹{pendingAmount.toLocaleString('en-IN')}
+              </strong>
+            </div>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );
