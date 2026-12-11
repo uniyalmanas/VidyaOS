@@ -649,16 +649,18 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div>
             <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.14em] text-indigo-700 dark:border-indigo-400/25 dark:bg-indigo-500/15 dark:text-indigo-300">
               <Sparkles className="h-3.5 w-3.5 text-amber-500" />
-              For coaching institutes and their learners
+              VIDYAOS 2.5 · THE FREE-FOREVER COACHING OS
             </p>
-            <h1 className="max-w-3xl text-4xl font-bold leading-tight tracking-tight text-[#202124] dark:text-[#F5F5F7] sm:text-5xl lg:text-6xl">
+            <h1 className="max-w-3xl text-4xl font-bold leading-tight tracking-tight text-[#202124] dark:text-[#F5F5F7] sm:text-5xl lg:text-6xl font-funky">
+              Run your coaching.{' '}
               <span className="bg-gradient-to-r from-[#1D4ED8] via-[#6D28D9] to-[#EA580C] dark:from-[#60A5FA] dark:via-[#A78BFA] dark:to-[#FBBF24] bg-clip-text text-transparent">
-                Better-run coaching.
-              </span>{' '}
-              A clearer learner experience.
+                Not your chaos.
+              </span>
             </h1>
             <p className="mt-5 max-w-2xl text-base leading-7 text-[#4B5563] dark:text-[#C4C7CE] sm:text-lg">
-              VidyaOS helps coaching teams manage everyday institute work and gives learners a place to follow classes, homework, tests, results and study materials shared by their institute.
+              Attendance, fees, parents &amp; staff — tamed in one beautiful console. Built for tuition centers, schools and{' '}
+              <strong className="text-[#1D1D1F] dark:text-white font-semibold">SSC · Banking · Railways · UPSC</strong> coaching.
+              Free forever. No card. No drama.
             </p>
 
             <div id="audience-paths" className="mt-7 grid gap-3 sm:grid-cols-2">
@@ -768,12 +770,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       <section id="features" className="scroll-mt-24 py-12 sm:py-20 max-w-7xl mx-auto px-4 lg:px-8 space-y-10 sm:space-y-12">
         <Reveal className="text-center max-w-2xl mx-auto space-y-2">
           <h2 className="inline-flex items-center rounded-full bg-blue-500/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-            Institute operations
+            Engineered for Indian Realities
           </h2>
           <p className={`${heading} font-funky`}>
-            The work behind every class,{' '}
+            Everything You Need to{' '}
             <span className="bg-gradient-to-r from-[#0284C7] via-[#4F46E5] to-[#059669] dark:from-[#38BDF8] dark:via-[#818CF8] dark:to-[#34D399] bg-clip-text text-transparent">
-              in one place.
+              Run Your Institute
             </span>
           </p>
           <p className={`text-[13px] sm:text-sm ${muted}`}>
