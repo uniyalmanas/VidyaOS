@@ -1,13 +1,13 @@
 # VidyaOS Project Status and Roadmap
 
-**Status date:** 2026-12-11  
+**Status date:** 2026-12-14  
 **Product direction:** A multi-tenant, white-label platform that lets independent coaching institutes operate their own branded online and offline academies.
 
 > This document distinguishes implemented code from deployed and production-verified functionality. A feature being present in the repository does not mean it has been deployed, fully secured, or validated with live institute data.
 
 ## Executive summary
 
-VidyaOS has a substantial institute-operations foundation, learner/parent/teacher portals, and an exam-paper and test-studio feature set. Recent work also tightened access to several student-specific Firestore records and prepared a production build path for the Express API.
+VidyaOS has a substantial institute-operations foundation, learner/parent/teacher portals, and an exam-paper and test-studio feature set. The latest tranche closed the remaining chat and PTM visibility gaps, moved exam sessions onto authenticated server endpoints, made AI/document quotas fail closed, and added an API test harness plus emulator rules coverage in CI.
 
 The product is **not yet a complete PW/Adda247-style institute academy platform**. In particular, the Cloud Run API and Firebase Hosting configuration have not been deployed; security work has not covered every collection and data flow; and several core learner-academy workflows are missing or incomplete.
 
@@ -78,7 +78,15 @@ A further local-only hardening pass has:
 - Added the composite indexes required by the newly scoped teacher and learner queries.
 - Expanded the deploy script to include Hosting, Firestore rules/indexes, and Storage rules.
 
-These changes are covered by emulator tests. Remaining data-access review includes private chat channel/message visibility, PTM booking visibility, user-profile PII policy, and a complete API authorization/quota review.
+These changes are covered by emulator tests. Remaining data-access review includes the user-profile PII policy, assignment submissions, support records, Storage rules, and a deployed-environment pass over every API endpoint.
+
+### Security gap closure and API hardening (2026-12-14)
+
+- VidyaChat reads honour `allowedRoles`; a public channel stores all six roles so a single `array-contains <role>` query is provable, and an unfiltered org-wide query is denied once it touches a restricted channel. Message reads re-check the parent channel.
+- Booked PTM slots are readable only by the booking family, the owning teacher, and the front desk; other families still see free slots.
+- Exam start/resume/save/submit/review run through authenticated server endpoints that sanitize learner question payloads, grade from stored answer keys, and enforce an attempt quota.
+- AI generation, format analysis, question revision, document parsing, and usage bumps require staff/faculty membership in the requested org. Plan and usage lookups now fail closed with `503` instead of silently falling back to starter quotas.
+- `test-api.ts` drives the Express app against a stubbed Google boundary (auth, cross-org roles, fail-closed quotas, learner sanitization, server grading). CI additionally runs the emulator rules suite.
 
 ## Verification completed
 
@@ -88,8 +96,9 @@ The following local checks passed after the latest security changes:
 |---|---:|
 | `npm run lint` | Passed |
 | `npm run build` (web app and API bundle) | Passed |
-| `npm test` | 711 passed, 0 failed |
-| `npm run test:rules` | 220 passed, 0 failed |
+| `npm test` | 711 assertions passed + 35 API checks, 0 failed |
+| `npm run test:rules` | 289 passed, 0 failed |
+| CI (`.github/workflows/ci.yml`) | Lint, unit/API tests, emulator rules, build, Functions build |
 | Production API smoke check | Built SPA returned 200; unauthenticated API request returned 401 in the foundation tranche (not repeated in this pass) |
 | `git diff --check` | Passed |
 
@@ -117,13 +126,10 @@ The API deployment target and required environment variables are documented in [
 
 ### Security and backend
 
-- Complete a collection-by-collection access review, including user profiles, assignment submissions, messaging, support records, exam content, and any nested or denormalized learner data.
+- Complete a collection-by-collection access review, including user profiles, assignment submissions, support records, exam content, and any nested or denormalized learner data.
 - Review admin access to contact information in user profiles. A public/private profile split may be needed if non-admin users need public teacher or learner display information.
-- Verify Storage rules, API authorization, tenant membership checks, write validation, audit coverage, and account-linking flows together.
-- Enforce `allowedRoles`/`isPrivate` on chat channel and message reads; current Firestore reads are tenant-scoped but do not enforce those channel-level fields.
-- Restrict visibility of booked PTM slots to the booked family and authorized desk users.
-- Finish the API authorization and quota review. In particular, question generation and document parsing currently allow calls without a validated institute role/org, and quota lookups are best-effort; do not expose these endpoints broadly until fixed.
-- Confirm every production API endpoint has the right authentication, authorization, input limits, error handling, logging, and abuse controls.
+- Verify Storage rules, tenant membership checks, write validation, audit coverage, and account-linking flows together against a deployed project.
+- Confirm every production API endpoint has the right authentication, authorization, input limits, error handling, logging, and abuse controls. The Express routes now have stubbed-boundary tests, but no deployed-environment pass yet.
 - Review in-memory rate limiting before scaling the API across multiple Cloud Run instances.
 - Confirm Firestore query/index requirements and behavior with realistic data volumes.
 

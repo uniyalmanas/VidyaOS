@@ -104,6 +104,7 @@ intentionally deferred until a pilot institute is ready.
 | :--- | :--- |
 | `npm run lint` | TypeScript type-check (`tsc --noEmit`) |
 | `npm test` | Runs auth, analytics, and onboarding unit/integration checks |
+| `npm run test:api` | Express API auth/quota/sanitization checks with a stubbed Firebase boundary |
 | `npm run test:analytics` | Deterministic fee, attendance, exam & inquiry analytics tests |
 | `npm run test:onboarding` | Multi-tenant student/faculty integer ID & parent grouping tests |
 | `npm run test:rules` | Runs `test-rules.ts` against local Firebase Auth + Firestore Emulators |

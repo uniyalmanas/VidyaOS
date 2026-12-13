@@ -240,8 +240,9 @@ recurring SKU); the storefront that sells it now ships.
   guardrail dashboard in the admin Cloud Plan tab) ships in Phase 1; live billing lands with Blaze.
 - **G6 — Brand Cloud.** Custom subdomain + domain, logo + theme colours everywhere, custom
   email sender, branded PWA install.
-- **G4 — Online test engine.** Question bank, test builder, student attempt UI, auto-grade,
-  result analytics; feed the existing exam/rank module. *(Largest single build — size L/XL.)*
+- [x] **G4 — Online test engine.** Question bank, paper builder, learner attempt UI,
+  server-authoritative sessions with sanitized payloads, auto-grade from stored answer keys, and
+  result sync into the existing exam/rank module. Deployed-backend validation still pending.
 - **G10 — Native live + recording.** Integrate Zoom/100ms/Jitsa for real live classes with
   recordings; keep Meet/Zoom link embedding as the free option.
 

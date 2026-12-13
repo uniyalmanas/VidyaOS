@@ -224,9 +224,13 @@ async function getServerAccessToken(): Promise<string | null> {
   }
 }
 
-async function startServer() {
+/**
+ * Builds the Express application without binding a port. Tests import this so
+ * the auth/quota/exam routes can be exercised with a stubbed `fetch`; the
+ * `startServer` wrapper below is what the process actually boots.
+ */
+export async function createApp(options: { withFrontend?: boolean } = {}) {
   const app = express();
-  const PORT = Number(process.env.PORT) || 3000;
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: '256kb' }));
@@ -845,8 +849,12 @@ ${markdown.slice(0, 18000)}`;
     growth:  { maxAiQuestionsPerMonth: 1000, maxDocScansPerMonth: 500, maxPapersPerMonth: 300, maxActiveOnlineTests: 25, maxOnlineAttemptsPerMonth: 5000, maxExamExportsPerMonth: 500 },
     pro:     { maxAiQuestionsPerMonth: 10000, maxDocScansPerMonth: 5000, maxPapersPerMonth: -1, maxActiveOnlineTests: -1, maxOnlineAttemptsPerMonth: 50000, maxExamExportsPerMonth: -1 }
   };
+  // Reads deliberately do NOT swallow errors: callers wrap these in a
+  // fail-closed try/catch so a Firestore outage returns 503 instead of
+  // silently granting the default (starter) quota. A genuinely missing
+  // document still resolves to `null` via the 404 path in `fsGet`.
   async function getOrgQuota(idToken: string, orgId: string) {
-    const org = await fsGet(idToken, `organizations/${encodeURIComponent(orgId)}`).catch(()=>null);
+    const org = await fsGet(idToken, `organizations/${encodeURIComponent(orgId)}`);
     const planId = (org?.planId || 'starter') as string;
     const base = EXAM_PLAN_QUOTAS[planId] || EXAM_PLAN_QUOTAS.starter;
     return { ...(base || {}), ...(org?.entitlements || {}) };
@@ -854,7 +862,7 @@ ${markdown.slice(0, 18000)}`;
   async function getUsageCounter(idToken: string, orgId: string) {
     const ym = monthKey();
     const id = `${orgId}_${ym}`;
-    const existing = await fsGet(idToken, `usageCounters/${encodeURIComponent(id)}`).catch(()=>null);
+    const existing = await fsGet(idToken, `usageCounters/${encodeURIComponent(id)}`);
     return existing || { id, orgId, yearMonth: ym, aiQuestionsGenerated: 0, docScans: 0, papersCreated: 0, onlineAttempts: 0, exports: 0, updatedAt: new Date().toISOString() };
   }
   async function bumpUsageCounter(idToken: string, orgId: string, field: string, by: number) {
@@ -994,7 +1002,10 @@ ${markdown.slice(0, 18000)}`;
         if (quotaExceeded(quota.maxOnlineAttemptsPerMonth, Number(usage.onlineAttempts || 0) + 1)) {
           return res.status(429).json({ error: 'Monthly online attempt quota reached for this plan.' });
         }
-      } catch (e) { console.warn('Quota check skipped (exam start):', e); }
+      } catch (e) {
+        console.error('Quota check failed (exam start):', e);
+        return res.status(503).json({ error: 'Could not verify your plan quota. Try again shortly.' });
+      }
 
       const now = Date.now();
       const schedStart = paper.scheduledStart ? new Date(paper.scheduledStart).getTime() : NaN;
@@ -1467,7 +1478,8 @@ ${markdown.slice(0, 18000)}`;
             return res.status(429).json({ error: 'Monthly paper creation quota reached for this plan.' });
           }
         } catch (error) {
-          console.warn('Quota check skipped (paper save):', error);
+          console.error('Quota check failed (paper save):', error);
+          return res.status(503).json({ error: 'Could not verify your plan quota. Try again shortly.' });
         }
       }
 
@@ -1548,7 +1560,8 @@ ${markdown.slice(0, 18000)}`;
               }
             }
           } catch (error) {
-            console.warn('Quota check skipped (paper publish):', error);
+            console.error('Quota check failed (paper publish):', error);
+            return res.status(503).json({ error: 'Could not verify your plan quota. Try again shortly.' });
           }
         }
       }
@@ -1600,7 +1613,8 @@ ${markdown.slice(0, 18000)}`;
           return res.status(429).json({ error: 'Monthly exam export quota reached for this plan.' });
         }
       } catch (error) {
-        console.warn('Quota check skipped (answer key):', error);
+        console.error('Quota check failed (answer key):', error);
+        return res.status(503).json({ error: 'Could not verify your plan quota. Try again shortly.' });
       }
 
       const questions = found.map(question => ({
@@ -1711,23 +1725,38 @@ ${markdown.slice(0, 18000)}`;
     }
   });
 
-  const isProduction = process.env.NODE_ENV === 'production';
-  if (!isProduction) {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
-    });
+  // Tests build the API-only app; dev/prod also mount the SPA (Vite middleware
+  // in development, the built `dist/` in production).
+  if (options.withFrontend !== false) {
+    const isProduction = process.env.NODE_ENV === 'production';
+    if (!isProduction) {
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      app.use(express.static(path.resolve(__dirname, 'dist')));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.resolve(__dirname, 'dist', 'index.html'));
+      });
+    }
   }
 
+  return app;
+}
+
+export async function startServer() {
+  const app = await createApp();
+  const PORT = Number(process.env.PORT) || 3000;
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
   });
 }
 
-startServer();
+// Boot only when this module is the entry point, so importing it from a test
+// file does not open a port.
+const isDirectRun = !!process.argv[1] && path.resolve(process.argv[1]) === __filename;
+if (isDirectRun) {
+  startServer();
+}
