@@ -41,6 +41,12 @@ FIREBASE_API_KEY=your_firebase_api_key
 # Optional: document parsing service URL (Cloud Run)
 DOC_PARSER_URL=https://your-doc-parser-service-url
 
+# Optional: short-lived OAuth token for server-side Firestore reads (exam answer
+# keys). On Cloud Run the service-account token is read from the metadata server,
+# so this is only needed for local/staging runs. Generate one with:
+#   gcloud auth application-default print-access-token
+GOOGLE_OAUTH_ACCESS_TOKEN=
+
 # Optional: Cloud Storage / CDN base URL for static visual assets (defaults to local /images/)
 VITE_ASSET_BASE_URL=
 ```
@@ -126,6 +132,11 @@ Deploy that service to the same Google Cloud project before deploying Hosting.
    points to the separately deployed document parser. The API service must be
    invokable by Firebase Hosting; its API handlers still require Firebase ID-token
    authentication. Do not put Gemini credentials in frontend `VITE_` variables.
+   Exam grading reads question answer keys with the service identity: on Cloud Run
+   the metadata server supplies the service-account token, while local runs can
+   set `GOOGLE_OAUTH_ACCESS_TOKEN` from `gcloud auth application-default
+   print-access-token`. Without either, the server falls back to the caller's
+   token, so student exam reads may be empty locally until credentials exist.
 3. **Deploy Hosting, Firestore rules/indexes, and Storage rules**:
    ```bash
    npm run deploy -- --project <your-project-id>
