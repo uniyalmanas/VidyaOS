@@ -86,6 +86,8 @@ export interface AcademicContextType {
   deleteTestPaper: (paperId: string) => void;
   submitTestAttempt: (paperId: string, studentId: string, answers: Record<string, string>, startedAt: string, markedForReview?: string[]) => TestAttempt | null;
   finalizeTestAttempt: (attemptId: string, finalScore: number, teacherRemarks?: string) => void;
+  syncTestPaper: (paper: TestPaper) => void;
+  syncTestAttempt: (attempt: TestAttempt) => void;
 }
 
 const AcademicContext = createContext<AcademicContextType | undefined>(undefined);
@@ -687,6 +689,22 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
     return attempt;
   };
 
+  // Updates local state only. Used after a server-authoritative write so the
+  // client does not double-write the record back to Firestore.
+  const syncTestPaper = (paper: TestPaper) => {
+    setTestPapers(prev => {
+      if (!prev.some(item => item.id === paper.id)) return [paper, ...prev];
+      return prev.map(item => (item.id === paper.id ? { ...item, ...paper } : item));
+    });
+  };
+
+  const syncTestAttempt = (attempt: TestAttempt) => {
+    setTestAttempts(prev => {
+      if (!prev.some(item => item.id === attempt.id)) return [attempt, ...prev];
+      return prev.map(item => (item.id === attempt.id ? { ...item, ...attempt } : item));
+    });
+  };
+
   const finalizeTestAttempt = (attemptId: string, finalScore: number, teacherRemarks?: string) => {
     const attempt = testAttempts.find(a => a.id === attemptId);
     if (!attempt) return;
@@ -746,7 +764,9 @@ export const AcademicProvider: React.FC<AcademicProviderProps> = ({
         updateTestPaper,
         deleteTestPaper,
         submitTestAttempt,
-        finalizeTestAttempt
+        finalizeTestAttempt,
+        syncTestPaper,
+        syncTestAttempt
       }}
     >
       {children}

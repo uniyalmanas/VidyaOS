@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   FileText,
   Plus,
@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   BookOpen,
   Upload,
+  Download,
   Filter,
   Send,
   X,
@@ -30,8 +31,10 @@ import { buildDocumentChunks, buildSourceContext, selectRelevantChunks } from '.
 import { EXAM_CATALOG, EXAM_CATEGORY_LABELS } from '../../lib/examCatalog';
 import { resolveEntitlements, isUnlimited } from '../../lib/entitlements';
 import { validatePaperDraft } from '../../lib/paperValidation';
+import { parseQuestionImport, questionsToCsv } from '../../lib/questionBankIO';
 import { assignQuestionsToBlueprint, getProfileTotalMarks, validatePaperBlueprint } from '../../lib/paperBlueprint';
 import {
+  downloadAnswerKeyHtml,
   downloadPaperDocx,
   generatePaperSet,
   PaperSetLabel,
@@ -39,6 +42,12 @@ import {
 } from '../../lib/paperExports';
 import { TestSeries, ExamSession, ExamUsageCounter } from '../../types';
 import { extendExamSession, bumpExamUsage } from '../../lib/examSessionApi';
+import {
+  exportExamAnswerKeyRemote,
+  finalizeExamAttemptRemote,
+  publishExamPaperRemote,
+  saveExamPaperRemote,
+} from '../../lib/examAdminApi';
 import {
   deleteExamDocumentFromFirestore,
   deleteExamFolderFromFirestore,
@@ -102,7 +111,9 @@ export const TestStudioModule: React.FC<TestStudioModuleProps> = ({ myBatches, t
     createExam,
     addStudyMaterial,
     deleteStudyMaterial,
-    finalizeTestAttempt
+    finalizeTestAttempt,
+    syncTestPaper,
+    syncTestAttempt
   } = useAcademics();
   const activeOnlineTests = testPapers.filter(p => p.status === 'published' && (p.mode === 'online' || p.mode === 'both')).length;
   const { syllabusTopics } = useSyllabus();
@@ -672,6 +683,7 @@ export const TestStudioModule: React.FC<TestStudioModuleProps> = ({ myBatches, t
   const [filterDifficulty, setFilterDifficulty] = useState<DifficultyLevel | 'all'>('all');
   const [filterType, setFilterType] = useState<QuestionType | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const questionImportInputRef = useRef<HTMLInputElement | null>(null);
 
   // Manual Add Question state
   const [showAddQModal, setShowAddQModal] = useState<boolean>(false);
@@ -885,6 +897,62 @@ export const TestStudioModule: React.FC<TestStudioModuleProps> = ({ myBatches, t
     setQCorrect('');
     setQSolution('');
     showToast('Question added to Question Bank.', 'success');
+  };
+
+  const handleExportQuestionBank = () => {
+    const rows = filteredQuestions;
+    if (rows.length === 0) {
+      showToast('No questions match the current filters to export.', 'error');
+      return;
+    }
+    const blob = new Blob([questionsToCsv(rows)], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `question-bank-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${rows.length} question${rows.length === 1 ? '' : 's'}.`, 'success');
+  };
+
+  const handleImportQuestionBank = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      showToast('Import file is too large. Keep it under 2 MB.', 'error');
+      return;
+    }
+    try {
+      const text = await file.text();
+      const result = parseQuestionImport(text, {
+        orgId: currentOrg.id,
+        branchId: defaultBranchId,
+        createdByTeacherId: teacherId,
+      });
+      if (result.errors.length > 0) {
+        showToast(
+          `Import stopped: ${result.errors[0]}${result.errors.length > 1 ? ` (+${result.errors.length - 1} more issues)` : ''}`,
+          'error'
+        );
+        return;
+      }
+      if (result.questions.length === 0) {
+        showToast('No valid questions found in the file.', 'error');
+        return;
+      }
+      const warningNote = result.warnings.length > 0
+        ? `\n\n${result.warnings.length} warning(s). First: ${result.warnings[0]}`
+        : '';
+      if (!window.confirm(`Import ${result.questions.length} question(s) into the bank?${warningNote}`)) return;
+      bulkAddQuestions(result.questions.map(({ id, orgId, createdAt, ...rest }) => rest));
+      showToast(
+        `Imported ${result.questions.length} question${result.questions.length === 1 ? '' : 's'}.`,
+        'success'
+      );
+    } catch (error: any) {
+      showToast(error?.message || 'Could not read the import file.', 'error');
+    }
   };
 
   const handleGenerateAiQuestions = async (e: React.FormEvent) => {
@@ -1293,7 +1361,7 @@ export const TestStudioModule: React.FC<TestStudioModuleProps> = ({ myBatches, t
     }
 
     const preset = EXAM_CATALOG.find(p => p.id === paperExamPresetId);
-    createTestPaper({
+    const paperPayload: Omit<TestPaper, 'id' | 'orgId' | 'createdAt'> = {
       branchId: defaultBranchId,
       examId: linkedExamId,
       title: paperTitle.trim(),
@@ -1330,7 +1398,27 @@ export const TestStudioModule: React.FC<TestStudioModuleProps> = ({ myBatches, t
         analysedProfile: paperFormatProfile || undefined,
       }),
       createdByTeacherId: teacherId
-    });
+    };
+
+    let validationWarnings: string[] = [];
+    if (isLocalShowcaseSession) {
+      createTestPaper(paperPayload);
+    } else {
+      const newPaper: TestPaper = {
+        ...paperPayload,
+        id: `tp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+        orgId: currentOrg.id,
+        createdAt: new Date().toISOString(),
+      };
+      try {
+        const result = await saveExamPaperRemote(newPaper);
+        syncTestPaper(result.paper);
+        validationWarnings = result.warnings || [];
+      } catch (error: any) {
+        showToast(error?.message || 'Could not save paper.', 'error');
+        return;
+      }
+    }
 
     setPaperTitle('');
     setSelectedQIds([]);
@@ -1338,8 +1426,13 @@ export const TestStudioModule: React.FC<TestStudioModuleProps> = ({ myBatches, t
     setPaperScheduledEnd('');
     setPaperSourceDocIds([]);
     setPaperFormatDocId('');
-    await logExamEvent(publishNow ? 'published' : 'closed', { message: publishNow ? `Paper created & published: ${paperTitle.trim()}` : `Paper draft created: ${paperTitle.trim()}` });
+    if (isLocalShowcaseSession) {
+      await logExamEvent(publishNow ? 'published' : 'closed', { message: publishNow ? `Paper created & published: ${paperTitle.trim()}` : `Paper draft created: ${paperTitle.trim()}` });
+    }
     showToast(publishNow ? 'Test Paper published to batches!' : 'Test Paper saved as draft.', 'success');
+    if (validationWarnings.length > 0) {
+      showToast(`Validation note: ${validationWarnings[0]}${validationWarnings.length > 1 ? ` (+${validationWarnings.length - 1} more)` : ''}`, 'warning');
+    }
   };
 
   const handleUploadStudyNote = async (e: React.FormEvent) => {
@@ -1440,6 +1533,29 @@ export const TestStudioModule: React.FC<TestStudioModuleProps> = ({ myBatches, t
             <ConsoleButton variant="secondary" size="sm" onClick={handleLoadDemoData}>
               Load Demo Data
             </ConsoleButton>
+            <ConsoleButton
+              variant="secondary"
+              size="sm"
+              icon={<Download className="w-3.5 h-3.5 text-emerald-600" />}
+              onClick={handleExportQuestionBank}
+            >
+              Export CSV
+            </ConsoleButton>
+            <ConsoleButton
+              variant="secondary"
+              size="sm"
+              icon={<Upload className="w-3.5 h-3.5 text-violet-600" />}
+              onClick={() => questionImportInputRef.current?.click()}
+            >
+              Import CSV / JSON
+            </ConsoleButton>
+            <input
+              ref={questionImportInputRef}
+              type="file"
+              accept=".csv,text/csv,.json,application/json"
+              className="hidden"
+              onChange={handleImportQuestionBank}
+            />
             <ConsoleButton
               variant="secondary"
               size="sm"
@@ -2430,50 +2546,95 @@ export const TestStudioModule: React.FC<TestStudioModuleProps> = ({ myBatches, t
                           size="sm"
                           onClick={async () => {
                             const nextStatus = paper.status === 'published' ? 'draft' : 'published';
-                            if (nextStatus === 'published' && (paper.mode === 'online' || paper.mode === 'both') && !isUnlimited(examEntitlements.maxActiveOnlineTests)) {
+                            if (isLocalShowcaseSession && nextStatus === 'published' && (paper.mode === 'online' || paper.mode === 'both') && !isUnlimited(examEntitlements.maxActiveOnlineTests)) {
                               const activeCount = testPapers.filter(p => p.id !== paper.id && p.status === 'published' && (p.mode === 'online' || p.mode === 'both')).length;
                               if (activeCount >= examEntitlements.maxActiveOnlineTests) { showToast('Active online test quota reached.', 'error'); return; }
                             }
-                            updateTestPaper(paper.id, {
-                              status: nextStatus,
-                              version: paper.version || 1,
-                              approvedAt: nextStatus === 'published' ? new Date().toISOString() : paper.approvedAt,
-                              approvedBy: nextStatus === 'published' ? teacherId : paper.approvedBy
-                            });
-                            await logExamEvent(nextStatus === 'published' ? 'published' : 'closed', { testPaperId: paper.id, message: nextStatus === 'published' ? 'Paper published' : 'Paper unpublished to draft' });
+                            if (isLocalShowcaseSession) {
+                              updateTestPaper(paper.id, {
+                                status: nextStatus,
+                                version: paper.version || 1,
+                                approvedAt: nextStatus === 'published' ? new Date().toISOString() : paper.approvedAt,
+                                approvedBy: nextStatus === 'published' ? teacherId : paper.approvedBy
+                              });
+                              await logExamEvent(nextStatus === 'published' ? 'published' : 'closed', { testPaperId: paper.id, message: nextStatus === 'published' ? 'Paper published' : 'Paper unpublished to draft' });
+                              return;
+                            }
+                            try {
+                              const result = await publishExamPaperRemote({ paperId: paper.id, publish: nextStatus === 'published' });
+                              syncTestPaper(result.paper);
+                              showToast(nextStatus === 'published' ? 'Paper published.' : 'Paper moved back to draft.', 'success');
+                            } catch (error: any) {
+                              showToast(error?.message || 'Could not update paper status.', 'error');
+                            }
                           }}
                         >
                           {paper.status === 'published' ? 'Unpublish' : 'Publish'}
                         </ConsoleButton>
                         <ConsoleButton variant="secondary" size="sm" onClick={async () => {
                           const nextStatus = paper.status === 'closed' ? 'draft' : 'closed';
-                          updateTestPaper(paper.id, { status: nextStatus });
-                          await logExamEvent('closed', { testPaperId: paper.id, message: nextStatus === 'closed' ? 'Paper closed' : 'Paper reopened to draft' });
+                          if (isLocalShowcaseSession) {
+                            updateTestPaper(paper.id, { status: nextStatus });
+                            await logExamEvent('closed', { testPaperId: paper.id, message: nextStatus === 'closed' ? 'Paper closed' : 'Paper reopened to draft' });
+                            return;
+                          }
+                          try {
+                            const result = await saveExamPaperRemote({ ...paper, status: nextStatus });
+                            syncTestPaper(result.paper);
+                            showToast(nextStatus === 'closed' ? 'Paper closed.' : 'Paper reopened to draft.', 'success');
+                          } catch (error: any) {
+                            showToast(error?.message || 'Could not update paper status.', 'error');
+                          }
                         }}>
                           {paper.status === 'closed' ? 'Reopen' : 'Close'}
                         </ConsoleButton>
-                        <ConsoleButton variant="secondary" size="sm" onClick={() => {
-                          const esc = (v: any) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-                          const qs = (paper.questionIds || []).map(id => questions.find(q=>q.id===id)).filter(Boolean) as any[];
-                          const html = '<!doctype html><html><head><meta charset="utf-8"/><title>' + esc(paper.title) + '</title>' +
-                            '<style>body{font-family:Arial,sans-serif;padding:24px;color:#111} h1{margin:0 0 8px} .meta{color:#555;margin-bottom:16px} .q{margin:14px 0;padding:10px;border:1px solid #ddd;border-radius:8px} .ans{color:#0a7a3a} .sol{color:#444;margin-top:6px}</style></head><body>' +
-                            '<h1>' + esc(paper.title) + '</h1>' +
-                            '<div class="meta">' + esc(paper.examName || paper.subject) + ' • ' + esc(paper.subject) + ' • Marks: ' + esc(paper.totalMarks) + ' • Duration: ' + esc(paper.durationMinutes) + ' min</div>' +
-                            qs.map((q, i) => '<div class="q"><div><strong>Q' + (i+1) + '.</strong> ' + esc(q.prompt) + ' <em>(' + esc(q.marks) + ' marks)</em></div>' +
-                              (Array.isArray(q.options) && q.options.length ? '<ol type="A">' + q.options.map((o:string)=>'<li>'+esc(o)+'</li>').join('') + '</ol>' : '') +
-                              '<div class="ans"><strong>Answer:</strong> ' + esc(q.correctAnswer || '-') + '</div>' +
-                              (q.solution ? '<div class="sol"><strong>Solution:</strong> ' + esc(q.solution) + '</div>' : '') +
-                            '</div>').join('') +
-                            '</body></html>';
-                          const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-                          const url = URL.createObjectURL(blob);
-                          const a = document.createElement('a'); a.href = url; a.download = (paper.title || 'paper').replace(/[^a-z0-9-_ ]/gi,'_') + '-answer-key.html'; a.click(); URL.revokeObjectURL(url);
+                        <ConsoleButton variant="secondary" size="sm" onClick={async () => {
+                          const localQuestions = (paper.questionIds || [])
+                            .map(id => questions.find(q => q.id === id))
+                            .filter((q): q is QuestionItem => Boolean(q));
+                          if (isLocalShowcaseSession) {
+                            downloadAnswerKeyHtml(paper, localQuestions);
+                            return;
+                          }
+                          try {
+                            const result = await exportExamAnswerKeyRemote({ paperId: paper.id });
+                            downloadAnswerKeyHtml(result.paper, result.questions);
+                            showToast('Answer key exported.', 'success');
+                          } catch (error: any) {
+                            showToast(error?.message || 'Could not export answer key.', 'error');
+                          }
                         }}>
                           Export Key
                         </ConsoleButton>
-                        <ConsoleButton variant="secondary" size="sm" onClick={() => {
-                          createTestPaper({ ...paper, title: paper.title + ' (Copy)', status: 'draft', examId: undefined, createdByTeacherId: teacherId, version: (paper.version || 1) + 1, approvedAt: undefined, approvedBy: undefined });
-                          showToast('Paper duplicated as draft.', 'success');
+                        <ConsoleButton variant="secondary" size="sm" onClick={async () => {
+                          const copy = {
+                            ...paper,
+                            title: `${paper.title} (Copy)`,
+                            status: 'draft' as const,
+                            examId: undefined,
+                            createdByTeacherId: teacherId,
+                            version: (paper.version || 1) + 1,
+                            approvedAt: undefined,
+                            approvedBy: undefined,
+                          };
+                          if (isLocalShowcaseSession) {
+                            createTestPaper(copy);
+                            showToast('Paper duplicated as draft.', 'success');
+                            return;
+                          }
+                          try {
+                            const duplicated: TestPaper = {
+                              ...copy,
+                              id: `tp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+                              orgId: currentOrg.id,
+                              createdAt: new Date().toISOString(),
+                            };
+                            const result = await saveExamPaperRemote(duplicated);
+                            syncTestPaper(result.paper);
+                            showToast('Paper duplicated as draft.', 'success');
+                          } catch (error: any) {
+                            showToast(error?.message || 'Could not duplicate paper.', 'error');
+                          }
                         }}>
                           Duplicate
                         </ConsoleButton>
@@ -3545,15 +3706,30 @@ export const TestStudioModule: React.FC<TestStudioModuleProps> = ({ myBatches, t
                     variant="primary"
                     size="sm"
                     icon={<CheckCircle2 className="w-3.5 h-3.5" />}
-                    onClick={() => {
+                    onClick={async () => {
                       const val = Number(reviewScore);
                       if (Number.isNaN(val) || val < 0 || val > attempt.maxScore) {
                         showToast(`Enter a score between 0 and ${attempt.maxScore}.`, 'error');
                         return;
                       }
-                      finalizeTestAttempt(attempt.id, val, 'Reviewed by teacher');
-                      showToast('Attempt finalized and marks synced.', 'success');
-                      setReviewAttemptId(null);
+                      if (isLocalShowcaseSession) {
+                        finalizeTestAttempt(attempt.id, val, 'Reviewed by teacher');
+                        showToast('Attempt finalized and marks synced.', 'success');
+                        setReviewAttemptId(null);
+                        return;
+                      }
+                      try {
+                        const result = await finalizeExamAttemptRemote({
+                          attemptId: attempt.id,
+                          finalScore: val,
+                          teacherRemarks: 'Reviewed by teacher',
+                        });
+                        syncTestAttempt(result.attempt);
+                        showToast('Attempt finalized and marks synced.', 'success');
+                        setReviewAttemptId(null);
+                      } catch (error: any) {
+                        showToast(error?.message || 'Could not finalize attempt.', 'error');
+                      }
                     }}
                   >
                     Finalize Marks

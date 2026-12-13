@@ -30,7 +30,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenRegister }) => {
   }, [setShowLoginModal]);
 
   return (
-    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden bg-[linear-gradient(180deg,#F5F5F7_0%,#F8F9FA_100%)] dark:bg-[linear-gradient(180deg,#000000_0%,#0D0D0F_100%)] text-[#202124] dark:text-[#E8EAED] flex flex-col font-['Inter',system-ui,sans-serif]">
+    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-y-auto bg-[linear-gradient(180deg,#F5F5F7_0%,#F8F9FA_100%)] dark:bg-[linear-gradient(180deg,#000000_0%,#0D0D0F_100%)] text-[#202124] dark:text-[#E8EAED] flex flex-col font-['Inter',system-ui,sans-serif]">
       {/* Top Mobile Bar */}
       <motion.header
         initial={{ opacity: 0 }}
@@ -49,7 +49,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenRegister }) => {
       </motion.header>
 
       {/* Main Dual-Column Grid */}
-      <div className="flex-1 min-h-0 min-w-0 grid grid-cols-1 lg:grid-cols-12 max-w-7xl mx-auto w-full">
+      <main className="flex-1 min-h-0 min-w-0 grid grid-cols-1 lg:grid-cols-12 max-w-7xl mx-auto w-full">
         {/* Left Side: Product Showcase (Visible on lg+) */}
         <div className="hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between gap-4 min-h-0 h-full p-6 xl:p-8 bg-white/60 dark:bg-[#101113]/70 border-r border-[#DADCE0] dark:border-[#3C4043]/60 relative overflow-hidden backdrop-blur-sm">
           <div className="absolute inset-x-10 top-0 h-44 bg-[radial-gradient(circle_at_top,_rgba(37,99,235,0.08),_transparent_70%)] pointer-events-none"></div>
@@ -214,7 +214,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onOpenRegister }) => {
             </motion.div>
           </motion.div>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

@@ -4,6 +4,7 @@ import { QuestionItem } from './src/types';
 import { assignQuestionsToBlueprint, getDifficultyTargets, validatePaperBlueprint } from './src/lib/paperBlueprint';
 import { generatePaperSet, validateDifficultyMix } from './src/lib/paperExports';
 import { createDemoExamFormatProfile, createDemoQuestionSamples, createDemoRevisionPreview, createDemoScanMarkdown } from './src/lib/testStudioDemo';
+import { parseQuestionImport, questionsToCsv } from './src/lib/questionBankIO';
 
 const sampleQuestions: QuestionItem[] = [
   {
@@ -163,5 +164,44 @@ assert.equal(demoFormat.status, 'draft');
 assert.match(demoFormat.sourceTitle || '', /not analyzed from an institute paper/i);
 assert.match(createDemoScanMarkdown(), /not extracted from an uploaded file/i);
 assert.match(createDemoRevisionPreview().prompt || '', /object starts from rest/i);
+
+// 5. Question bank CSV round-trip
+const bankCsv = questionsToCsv(sampleQuestions);
+const importedBank = parseQuestionImport(bankCsv, { orgId: 'org-1', branchId: 'b1', createdByTeacherId: 't1' });
+assert.equal(importedBank.errors.length, 0);
+assert.equal(importedBank.questions.length, sampleQuestions.length);
+assert.equal(importedBank.questions[0].prompt, sampleQuestions[0].prompt);
+assert.deepEqual(importedBank.questions[0].options, sampleQuestions[0].options);
+assert.equal(importedBank.questions[1].correctAnswer, sampleQuestions[1].correctAnswer);
+
+// 6. Question bank JSON import + validation
+const jsonImport = parseQuestionImport(JSON.stringify([{
+  prompt: '2 + 2 = ?',
+  subject: 'Mathematics',
+  classGrade: 'Class 10',
+  board: 'CBSE',
+  chapter: 'Arithmetic',
+  topic: 'Addition',
+  type: 'numerical',
+  marks: 2,
+  correctAnswer: '4',
+}]), { orgId: 'org-1', branchId: 'b1', createdByTeacherId: 't1' });
+assert.equal(jsonImport.errors.length, 0);
+assert.equal(jsonImport.questions.length, 1);
+assert.equal(jsonImport.questions[0].type, 'numerical');
+
+const invalidMcq = parseQuestionImport(JSON.stringify([{
+  prompt: 'Broken MCQ',
+  subject: 'Mathematics',
+  classGrade: 'Class 10',
+  board: 'CBSE',
+  chapter: 'Arithmetic',
+  topic: 'Addition',
+  type: 'mcq',
+  marks: 1,
+  options: ['A', 'B'],
+  correctAnswer: 'C',
+}]), { orgId: 'org-1', branchId: 'b1', createdByTeacherId: 't1' });
+assert.ok(invalidMcq.errors.length > 0);
 
 console.log('test-test-studio.ts: all assertions passed!');

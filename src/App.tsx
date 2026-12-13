@@ -541,6 +541,7 @@ const MainView: React.FC = () => {
 
   return (
     <div className="flex min-h-screen min-w-0 flex-col overflow-x-clip bg-[var(--fb-bg-app)] text-[var(--fb-text-primary)] font-apple-text transition-colors duration-200">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
       <Header
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
@@ -569,7 +570,12 @@ const MainView: React.FC = () => {
           />
         )}
 
-        <main className="custom-scrollbar relative min-w-0 flex-1 overflow-y-auto pb-24 md:pb-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          aria-label="Main content"
+          className="custom-scrollbar relative min-w-0 flex-1 overflow-y-auto pb-24 outline-none md:pb-8"
+        >
           <Suspense fallback={<PortalLoadingFallback />}>
             {currentUser.role === 'PLATFORM_OWNER' && !normalizedPath.startsWith('/admin') && (
               <ProtectedRoute allowedRoles={['PLATFORM_OWNER']}>

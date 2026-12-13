@@ -37,6 +37,8 @@ export interface DataTableProps<T> {
   stickyHeader?: boolean;
   /** Optional node rendered in the footer bar between the count and the pager. */
   footerExtra?: React.ReactNode;
+  /** Accessible description of the table for screen readers. */
+  caption?: string;
 }
 
 export function DataTable<T>({
@@ -53,7 +55,8 @@ export function DataTable<T>({
   className = '',
   minWidth,
   stickyHeader = true,
-  footerExtra
+  footerExtra,
+  caption
 }: DataTableProps<T>) {
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -115,32 +118,46 @@ export function DataTable<T>({
           className="w-full border-collapse text-left text-[13.5px]"
           style={{ minWidth: minWidth as React.CSSProperties['minWidth'] }}
         >
+          {caption && <caption className="sr-only">{caption}</caption>}
           <thead
             className={`select-none text-xs font-semibold uppercase tracking-wide text-[var(--fb-text-secondary)] ${
               stickyHeader ? 'sticky top-0 z-10' : ''
             }`}
           >
             <tr className="border-b border-[var(--fb-border)] bg-[var(--fb-bg-app)]">
-              {columns.map((col) => (
-                <th
-                  key={col.key}
-                  scope="col"
-                  style={{ width: col.width }}
-                  onClick={() => col.sortable && handleSort(col.key)}
-                  className={`whitespace-nowrap px-4 py-2.5 ${alignClass(col.align)} ${
-                    col.sortable ? 'cursor-pointer hover:text-[var(--fb-primary)]' : ''
-                  }`}
-                >
-                  <span
-                    className={`inline-flex items-center gap-1 ${
-                      col.align === 'right' ? 'justify-end' : col.align === 'center' ? 'justify-center' : 'justify-start'
-                    }`}
+              {columns.map((col) => {
+                const isSorted = sortKey === col.key;
+                return (
+                  <th
+                    key={col.key}
+                    scope="col"
+                    style={{ width: col.width }}
+                    aria-sort={
+                      !col.sortable ? undefined : isSorted ? (sortOrder === 'asc' ? 'ascending' : 'descending') : 'none'
+                    }
+                    className={`whitespace-nowrap p-0 ${alignClass(col.align)}`}
                   >
-                    {col.header}
-                    {col.sortable && <ArrowUpDown className="h-3 w-3 opacity-50" />}
-                  </span>
-                </th>
-              ))}
+                    {col.sortable ? (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(col.key)}
+                        className={`flex h-full w-full items-center gap-1 px-4 py-2.5 font-semibold uppercase tracking-wide transition hover:text-[var(--fb-primary)] ${
+                          col.align === 'right'
+                            ? 'justify-end'
+                            : col.align === 'center'
+                              ? 'justify-center'
+                              : 'justify-start'
+                        }`}
+                      >
+                        {col.header}
+                        <ArrowUpDown className="h-3 w-3 opacity-50" />
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-4 py-2.5">{col.header}</span>
+                    )}
+                  </th>
+                );
+              })}
             </tr>
           </thead>
 

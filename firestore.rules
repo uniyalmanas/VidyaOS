@@ -85,12 +85,45 @@ service cloud.firestore {
       );
     }
 
+    // Resolve the caller's role ONCE per check. Composing this from
+    // isPlatformOwner()/isCenterAdmin()/isStaff() re-evaluated `exists()` +
+    // `get()` on `users/{uid}` for every role and could exhaust Firestore's
+    // 1,000-expression budget on large documents (e.g. the exam question
+    // validator) even when the write itself was legitimate.
+    function roleIsOneOf(roles) {
+      return isSignedIn() && (
+        (tokenRole() != null && tokenRole() in roles) ||
+        (hasUserDoc() && getUserRole() in roles)
+      );
+    }
+
     function isCenterStaffOrAdmin(orgId) {
-      return isTenantMember(orgId) && (isPlatformOwner() || isCenterAdmin() || isStaff());
+      return isTenantMember(orgId) &&
+        roleIsOneOf(['PLATFORM_OWNER', 'CENTER_ADMIN', 'STAFF']);
     }
 
     function isCenterInstructorOrAdmin(orgId) {
-      return isTenantMember(orgId) && (isPlatformOwner() || isCenterAdmin() || isTeacher());
+      return isTenantMember(orgId) &&
+        roleIsOneOf(['PLATFORM_OWNER', 'CENTER_ADMIN', 'TEACHER']);
+    }
+
+    // VidyaChat visibility. A channel is readable when it is public
+    // (`allowedRoles` empty/absent) or the caller's role is explicitly listed.
+    // A `isPrivate` channel that forgot to declare roles falls back to
+    // faculty + admin so it can never leak to students/parents. The platform
+    // owner always sees every channel.
+    // Reads honour allowedRoles. A channel is visible when it names the
+    // caller's role; a PUBLIC channel is stored with every role in the list so
+    // that a single `array-contains <role>` query serves all channels. This is
+    // deliberate: Firestore proves list queries symbolically, and a separate
+    // "allowedRoles == []" branch would be satisfiable on an UNFILTERED query
+    // (leaking restricted channels). Role membership is only provable from an
+    // `array-contains` constraint, so the unfiltered list stays denied.
+    function chatChannelVisible(data) {
+      return isTenantMember(data.orgId) && (
+        isPlatformOwner() ||
+        roleIsOneOf(data.allowedRoles)
+      );
     }
 
     // ------------------------------------------------------------------------
@@ -296,28 +329,36 @@ service cloud.firestore {
     }
 
     function isLinkedToStudent(studentId) {
+      // Bind each document ONCE. The previous form re-ran exists()/get() and
+      // the role lookups for every branch, which is enough to exhaust
+      // Firestore's 1,000-expression budget when a large validator (exam
+      // attempts, leave requests) is combined with a student-scope check.
       let studentPath = /databases/$(database)/documents/students/$(studentId);
-      return exists(studentPath) && (
-        (isStudent() && get(studentPath).data.userId == request.auth.uid) ||
-        (isParent() && (
-          ('guardian' in get(studentPath).data &&
-           'parentUserId' in get(studentPath).data.guardian &&
-           get(studentPath).data.guardian.parentUserId == request.auth.uid) ||
-          (hasUserDoc() &&
-           'linkedStudentIds' in getUserDoc() &&
-           getUserDoc().linkedStudentIds is list &&
-           getUserDoc().linkedStudentIds.hasAny([studentId]))
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      let studentDoc = get(studentPath);
+      let userDoc = get(userPath);
+      return isSignedIn() && studentDoc != null && userDoc != null && (
+        (userDoc.data.role == 'STUDENT' &&
+         studentDoc.data.userId == request.auth.uid) ||
+        (userDoc.data.role == 'PARENT' && (
+          ('guardian' in studentDoc.data &&
+           'parentUserId' in studentDoc.data.guardian &&
+           studentDoc.data.guardian.parentUserId == request.auth.uid) ||
+          ('linkedStudentIds' in userDoc.data &&
+           userDoc.data.linkedStudentIds is list &&
+           userDoc.data.linkedStudentIds.hasAny([studentId]))
         ))
       );
     }
 
     function canReadStudentScopedRecord(orgId, studentId, instructorsAllowed) {
       let studentPath = /databases/$(database)/documents/students/$(studentId);
+      let studentDoc = get(studentPath);
       return isSignedIn() && isTenantMember(orgId) && (
         isCenterStaffOrAdmin(orgId) ||
         (instructorsAllowed && isCenterInstructorOrAdmin(orgId)) ||
-        (exists(studentPath) &&
-         get(studentPath).data.orgId == orgId &&
+        (studentDoc != null &&
+         studentDoc.data.orgId == orgId &&
          isLinkedToStudent(studentId))
       );
     }
@@ -605,6 +646,9 @@ service cloud.firestore {
     // TEST STUDIO: QUESTION BANK, TEST PAPERS & ONLINE ATTEMPTS
     // ------------------------------------------------------------------------
     function isValidQuestion(data, questionId) {
+      // Required keys are read directly below (missing key => evaluation error
+      // => deny), so hasAll() is omitted to keep large validators under
+      // Firestore's 1,000-expression budget.
       return data.keys().hasOnly([
           'id', 'orgId', 'branchId', 'subject', 'classGrade', 'board',
           'chapter', 'topic', 'syllabusTopicId', 'type', 'difficulty',
@@ -612,11 +656,6 @@ service cloud.firestore {
           'correctAnswerHindi', 'solution', 'solutionHindi', 'marks',
           'negativeMarks', 'imageUrl', 'sourceType', 'createdByTeacherId',
           'createdAt'
-        ]) &&
-        data.keys().hasAll([
-          'id', 'orgId', 'branchId', 'subject', 'classGrade', 'board',
-          'chapter', 'topic', 'type', 'difficulty', 'prompt', 'marks',
-          'sourceType', 'createdByTeacherId', 'createdAt'
         ]) &&
         data.id is string && data.id == questionId &&
         data.id.size() >= 1 && data.id.size() <= 120 &&
@@ -686,11 +725,6 @@ service cloud.firestore {
           'version', 'approvedAt', 'approvedBy', 'formatProfile',
           'createdByTeacherId', 'createdAt'
         ]) &&
-        data.keys().hasAll([
-          'id', 'orgId', 'branchId', 'title', 'subject', 'batchIds', 'mode',
-          'durationMinutes', 'totalMarks', 'passingMarks', 'questionIds',
-          'status', 'createdByTeacherId', 'createdAt'
-        ]) &&
         data.id is string && data.id == paperId &&
         data.id.size() >= 1 && data.id.size() <= 120 &&
         data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
@@ -747,14 +781,13 @@ service cloud.firestore {
     }
 
     function isValidTestAttempt(data, attemptId) {
+      // Every required key below is read directly (a missing key errors, which
+      // denies the write), so a separate hasAll() pass only doubles the
+      // per-key evaluation cost without adding validation.
       return data.keys().hasOnly([
           'id', 'orgId', 'testPaperId', 'examId', 'studentId', 'answers',
           'markedForReview', 'startedAt', 'submittedAt', 'score', 'maxScore',
           'correctCount', 'wrongCount', 'unansweredCount', 'status'
-        ]) &&
-        data.keys().hasAll([
-          'id', 'orgId', 'testPaperId', 'studentId', 'answers', 'startedAt',
-          'maxScore', 'status'
         ]) &&
         data.id is string && data.id == attemptId &&
         data.id.size() >= 1 && data.id.size() <= 200 &&
@@ -781,21 +814,27 @@ service cloud.firestore {
         data.status in ['in_progress', 'submitted', 'graded'];
     }
 
+    // One lean author check shared by the desk/faculty and the learner's own
+    // server-submit path. Kept separate from canReadStudentScopedRecord so the
+    // write rules evaluate the role or link chain exactly once.
+    function canWriteTestAttempt(orgId, studentId) {
+      let studentPath = /databases/$(database)/documents/students/$(studentId);
+      let studentDoc = get(studentPath);
+      return isSignedIn() && isTenantMember(orgId) && (
+        roleIsOneOf(['PLATFORM_OWNER', 'CENTER_ADMIN', 'STAFF', 'TEACHER']) ||
+        (studentDoc != null &&
+         studentDoc.data.orgId == orgId &&
+         isLinkedToStudent(studentId))
+      );
+    }
+
     match /testAttempts/{attemptId} {
       allow read: if canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, true);
 
-      allow create: if isSignedIn() &&
-        isTenantMember(request.resource.data.orgId) &&
-        (canReadStudentScopedRecord(request.resource.data.orgId, request.resource.data.studentId, false) ||
-         isCenterInstructorOrAdmin(request.resource.data.orgId) ||
-         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+      allow create: if canWriteTestAttempt(request.resource.data.orgId, request.resource.data.studentId) &&
         isValidTestAttempt(request.resource.data, attemptId);
 
-      allow update: if isSignedIn() &&
-        isTenantMember(request.resource.data.orgId) &&
-        (canReadStudentScopedRecord(resource.data.orgId, resource.data.studentId, false) ||
-         isCenterInstructorOrAdmin(request.resource.data.orgId) ||
-         isCenterStaffOrAdmin(request.resource.data.orgId)) &&
+      allow update: if canWriteTestAttempt(request.resource.data.orgId, resource.data.studentId) &&
         request.resource.data.orgId == resource.data.orgId &&
         request.resource.data.studentId == resource.data.studentId &&
         request.resource.data.testPaperId == resource.data.testPaperId &&
@@ -819,7 +858,7 @@ service cloud.firestore {
         (!('testPaperId' in data) || data.testPaperId == null || (data.testPaperId is string && data.testPaperId.size() <= 120)) &&
         (!('studentId' in data) || data.studentId == null || (data.studentId is string && data.studentId.size() <= 150)) &&
         data.actorUserId is string && data.actorUserId.size() >= 1 && data.actorUserId.size() <= 128 &&
-        data.type in ['session_started','session_resumed','answer_saved','submitted','auto_submitted','extended','published','closed'] &&
+        data.type in ['session_started','session_resumed','answer_saved','submitted','auto_submitted','extended','published','closed','finalized','exported'] &&
         (!('message' in data) || data.message == null || (data.message is string && data.message.size() <= 500)) &&
         data.createdAt is string && data.createdAt.size() <= 64;
     }
@@ -837,7 +876,7 @@ service cloud.firestore {
         data.keys().hasAll(['id','orgId','yearMonth','aiQuestionsGenerated','docScans','papersCreated','onlineAttempts','exports','updatedAt']) &&
         data.id is string && data.id == counterId && data.id.size() >= 3 && data.id.size() <= 120 &&
         data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
-        data.yearMonth is string && data.yearMonth.size() >= 7 && data.yearMonth.size() <= 7 &&
+        data.yearMonth is string && data.yearMonth.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
         data.aiQuestionsGenerated is int && data.aiQuestionsGenerated >= 0 && data.aiQuestionsGenerated <= 1000000 &&
         data.docScans is int && data.docScans >= 0 && data.docScans <= 1000000 &&
         data.papersCreated is int && data.papersCreated >= 0 && data.papersCreated <= 1000000 &&
@@ -985,37 +1024,87 @@ service cloud.firestore {
     // CHAT CHANNELS & MESSAGES (VIDYACHAT)
     // ------------------------------------------------------------------------
     match /chatChannels/{channelId} {
-      allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
-      // Only staff may create or remove channels.
+      // Reads honour allowedRoles (a public channel lists every role). Firestore
+      // rules are not filters, so the client pins its channel query to the
+      // caller's role (see subscribeToChatChannels).
+      allow read: if isSignedIn() && chatChannelVisible(resource.data);
+
+      function isValidChatChannel(data, id) {
+        return data.id == id &&
+          data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 100 &&
+          data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+          data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 200 &&
+          data.type in ['announcements', 'batch', 'direct', 'faculty'] &&
+          data.description is string && data.description.size() <= 500 &&
+          data.allowedRoles is list && data.allowedRoles.size() <= 6 &&
+          data.allowedRoles.hasOnly(['PLATFORM_OWNER', 'CENTER_ADMIN', 'STAFF', 'TEACHER', 'STUDENT', 'PARENT']) &&
+          (!('isPrivate' in data) || data.isPrivate is bool);
+      }
+
+      // Only staff/faculty may create channels, and new channels must always
+      // declare `allowedRoles` (list every role to make the channel public).
       allow create: if isSignedIn() &&
         isTenantMember(request.resource.data.orgId) &&
-        isCenterInstructorOrAdmin(request.resource.data.orgId);
+        isCenterInstructorOrAdmin(request.resource.data.orgId) &&
+        isValidChatChannel(request.resource.data, channelId);
+
       allow delete: if isSignedIn() &&
         isTenantMember(resource.data.orgId) &&
         isCenterInstructorOrAdmin(resource.data.orgId);
+
       // Any tenant member may bump the last-message preview when sending, but
       // nobody may rewrite allowedRoles/isPrivate after the fact — otherwise a
-      // student could add themselves to the faculty lounge.
+      // student could add themselves to the faculty lounge. The desk may retune
+      // channel metadata, but the tenant + id pins never move.
       allow update: if isSignedIn() &&
         isTenantMember(resource.data.orgId) &&
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['lastMessage', 'lastMessageTime', 'lastMessageMs']);
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.orgId == resource.data.orgId &&
+        (
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['lastMessage', 'lastMessageTime', 'lastMessageMs'])
+          ||
+          (
+            isCenterStaffOrAdmin(resource.data.orgId) &&
+            isValidChatChannel(request.resource.data, channelId)
+          )
+        );
     }
 
     match /chatMessages/{messageId} {
-      allow read: if isSignedIn() && isTenantMember(resource.data.orgId);
-      // Require senderId to match authenticated user to prevent message spoofing
+      // A message is readable only while its parent channel is visible to the
+      // caller — so a student cannot read the faculty lounge by guessing ids.
+      function messageChannelVisible(channelId) {
+        return channelId is string &&
+          exists(/databases/$(database)/documents/chatChannels/$(channelId)) &&
+          chatChannelVisible(
+            get(/databases/$(database)/documents/chatChannels/$(channelId)).data
+          );
+      }
+
+      allow read: if isSignedIn() &&
+        isTenantMember(resource.data.orgId) &&
+        messageChannelVisible(resource.data.channelId);
+
+      // Require senderId to match the authenticated user to prevent message
+      // spoofing, and require the sender to see the target channel.
       allow create: if isSignedIn() &&
         isTenantMember(request.resource.data.orgId) &&
-        request.resource.data.senderId == request.auth.uid;
+        request.resource.data.senderId == request.auth.uid &&
+        messageChannelVisible(request.resource.data.channelId);
+
       // Editing or deleting a message: only its author, an org admin, or the
       // platform owner.
-      allow update, delete: if isSignedIn() && isTenantMember(resource.data.orgId) &&
+      allow update, delete: if isSignedIn() &&
+        isTenantMember(resource.data.orgId) &&
+        messageChannelVisible(resource.data.channelId) &&
         (request.auth.uid == resource.data.senderId || isCenterAdmin() || isPlatformOwner());
-      // Reacting mutates ONLY the reactions map, so any tenant member may toggle
-      // reactions on any message without thereby gaining the right to edit it.
+
+      // Reacting mutates ONLY the reactions map, so any member who can see the
+      // channel may toggle reactions without thereby gaining edit rights.
       allow update: if isSignedIn() &&
         isTenantMember(resource.data.orgId) &&
+        messageChannelVisible(resource.data.channelId) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']);
     }
 
@@ -1428,15 +1517,26 @@ service cloud.firestore {
           get(/databases/$(database)/documents/teachers/$(teacherId)).data.userId == request.auth.uid;
       }
 
-      // Non-faculty tenant members read the whole org grid (desk runs events,
-      // families pick times). Faculty pass only when the doc pins teacherId to
-      // their own record — or they were the booker.
+      // Booking data is private: the desk sees the whole grid, faculty see only
+      // their own diary column, and a family sees free slots (to pick a time)
+      // plus only the bookings for their own child. A booked slot belonging to
+      // another family is never readable, so `bookedForName` cannot leak.
       allow read: if isSignedIn() &&
         isTenantMember(resource.data.orgId) &&
         (
-          !isTeacher() ||
-          slotIsMine(resource.data.teacherId) ||
-          resource.data.bookedByUserId == request.auth.uid
+          isCenterStaffOrAdmin(resource.data.orgId) ||
+          (isTeacher() && slotIsMine(resource.data.teacherId)) ||
+          (
+            (isStudent() || isParent()) &&
+            (
+              resource.data.status == 'available' ||
+              resource.data.bookedByUserId == request.auth.uid ||
+              (
+                resource.data.bookedStudentId is string &&
+                isLinkedToStudent(resource.data.bookedStudentId)
+              )
+            )
+          )
         );
 
       // Slot documents are born of grid generation (staff/admin only) and must

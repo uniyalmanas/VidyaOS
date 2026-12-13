@@ -587,7 +587,7 @@ export interface ExamEvent {
   testPaperId?: string;
   studentId?: string;
   actorUserId: string;
-  type: 'session_started' | 'session_resumed' | 'answer_saved' | 'submitted' | 'auto_submitted' | 'extended' | 'published' | 'closed';
+  type: 'session_started' | 'session_resumed' | 'answer_saved' | 'submitted' | 'auto_submitted' | 'extended' | 'published' | 'closed' | 'finalized' | 'exported';
   message?: string;
   createdAt: string;
 }

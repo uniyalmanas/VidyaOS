@@ -58,6 +58,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   return (
     <Component
       onClick={onClick}
+      type={onClick ? 'button' : undefined}
       className={`vidya-metric group relative flex h-full flex-col overflow-hidden rounded-[12px] border border-[var(--fb-border)] bg-[var(--fb-bg-surface)] p-3.5 text-left transition-all duration-200 shadow-xs ${
         onClick
           ? 'cursor-pointer hover:border-[var(--fb-primary-border)] hover:shadow-md hover:-translate-y-0.5'
@@ -82,7 +83,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
         ) : null}
       </div>
 
-      <div className="mt-3 text-2xl font-bold font-display tracking-tight text-[var(--fb-text-primary)] tabular-nums">
+      <div className="mt-3 text-[clamp(1.35rem,1.1rem+0.7vw,1.5rem)] font-bold font-display tracking-tight text-[var(--fb-text-primary)] tabular-nums">
         {countable ? (
           <CountUp
             value={countable.amount}

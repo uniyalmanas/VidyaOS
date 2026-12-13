@@ -1048,6 +1048,154 @@
   }
 }
 
+/* ============================================================
+   MODERN WEB FOUNDATION
+   Applied from Modern Web Guidance: semantic defaults, native
+   dialog, container queries, fluid type, stable scroll gutters.
+   ============================================================ */
+@layer base {
+  /* One consistent, high-contrast focus indicator for keyboard users.
+     `:where()` keeps specificity at 0 so any component utility wins. */
+  :where(a, button, [role="button"], input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--fb-primary);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Bounded scroll region. Note: do NOT add `overscroll-behavior: contain`
+     to page-level scroll containers — if the element is not the real scroller
+     it will trap wheel/trackpad events and block page scrolling. */
+  .app-scroll {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+
+  /* Opt-in scroll containment for drawers/modals only (bounded, definite height). */
+  .scroll-contain {
+    overscroll-behavior: contain;
+  }
+
+  /* Headings and prose balance/pretty by default (Baseline: text-wrap). */
+  :where(h1, h2, h3, h4, h5, h6) {
+    text-wrap: balance;
+  }
+  :where(p, li, dd, figcaption) {
+    text-wrap: pretty;
+  }
+
+  /* Native <dialog> — accessible modal styling with no JS focus traps. */
+  dialog {
+    margin: auto;
+    max-inline-size: min(92dvw, 560px);
+    max-block-size: 88dvh;
+    padding: 0;
+    border: 1px solid var(--fb-border);
+    border-radius: var(--ui-radius-card);
+    background: var(--fb-bg-surface);
+    color: var(--fb-text-primary);
+    box-shadow: var(--fb-shadow-lg);
+    overflow: auto;
+  }
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+  dialog::backdrop {
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  /* Progressive entrance for top-layer UI where supported. */
+  @starting-style {
+    dialog[open] {
+      opacity: 0;
+      transform: translateY(8px) scale(0.985);
+    }
+    dialog[open]::backdrop {
+      opacity: 0;
+    }
+  }
+  dialog[open] {
+    opacity: 1;
+    transform: none;
+    transition: opacity var(--dur-base) var(--ease-out-quart), transform var(--dur-base) var(--ease-out-quart);
+  }
+  dialog[open]::backdrop {
+    transition: opacity var(--dur-base) var(--ease-out-quart);
+  }
+
+  /* Skip link — visible only on keyboard focus. */
+  .skip-link {
+    position: fixed;
+    inset-block-start: 8px;
+    inset-inline-start: 8px;
+    z-index: 100;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: var(--fb-primary);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transform: translateY(-160%);
+    transition: transform var(--dur-fast) var(--ease-out-quart);
+  }
+  .skip-link:focus-visible {
+    transform: translateY(0);
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Establish a query container so children respond to their own width. */
+  .cq {
+    container-type: inline-size;
+  }
+
+  /* Self-wrapping card grid: no media queries, min card width is the knob. */
+  .auto-grid {
+    display: grid;
+    gap: var(--ui-section-gap, 14px);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--auto-grid-min, 240px)), 1fr));
+  }
+
+  /* Fluid display heading — scales with viewport but stays legible. */
+  .fluid-h1 {
+    font-size: clamp(1.5rem, 1.05rem + 2.2vw, 2.5rem);
+    line-height: 1.12;
+  }
+  .fluid-h2 {
+    font-size: clamp(1.2rem, 0.95rem + 1.2vw, 1.75rem);
+    line-height: 1.2;
+  }
+
+  /* Reserve space for media to avoid layout shift. */
+  .media-frame {
+    aspect-ratio: 16 / 9;
+    inline-size: 100%;
+    block-size: auto;
+    object-fit: cover;
+  }
+
+  /* Console card responds to its own width, not the viewport. */
+  .vidya-console-card {
+    container-type: inline-size;
+  }
+  @container (max-width: 320px) {
+    .vidya-console-card > header {
+      padding-inline: 10px;
+    }
+    .vidya-console-card > header h3 {
+      font-size: 14px;
+    }
+    .vidya-console-card > div {
+      padding: 10px;
+    }
+  }
+}
+
 @media print {
   @page {
     size: A4;

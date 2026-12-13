@@ -8,6 +8,7 @@ import {
   ChatMessageAttachment,
   Organization,
   User,
+  UserRole,
   Batch
 } from '../../types';
 import { MOCK_ANNOUNCEMENTS } from '../../data/mockData';
@@ -24,6 +25,17 @@ import {
   persistChatChannelToFirestore,
   toggleChatReactionFirestore
 } from '../../lib/firestoreService';
+
+// A public channel is stored with every role listed (not an empty list) so a
+// single role-scoped `array-contains` query can prove visibility for it.
+const ALL_CHAT_ROLES: UserRole[] = [
+  'PLATFORM_OWNER',
+  'CENTER_ADMIN',
+  'STAFF',
+  'TEACHER',
+  'STUDENT',
+  'PARENT'
+];
 
 export interface CommunicationContextType {
   announcements: Announcement[];
@@ -139,24 +151,34 @@ export const CommunicationProvider: React.FC<CommunicationProviderProps> = ({
     };
   }, [currentOrg.id, isPlatformOwner]);
 
-  // Real-time Firestore subscriptions for chat channels + messages
+  // Channels are role-scoped (allowedRoles/isPrivate); messages are pinned to
+  // the active channel because the `chatMessages` read rule re-checks the
+  // parent channel's visibility.
   useEffect(() => {
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
     const unsubChannels = subscribeToChatChannels(
       setChatChannels,
       targetOrg,
-      chatFallbackRef.current.channels
+      chatFallbackRef.current.channels,
+      isPlatformOwner ? 'PLATFORM_OWNER' : currentUser.role
     );
+    return unsubChannels;
+  }, [currentOrg.id, isPlatformOwner, currentUser.role]);
+
+  useEffect(() => {
+    if (!activeChatChannelId) {
+      setChatMessages([]);
+      return;
+    }
+    const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
     const unsubMessages = subscribeToChatMessages(
       setChatMessages,
+      activeChatChannelId,
       targetOrg,
       chatFallbackRef.current.messages
     );
-    return () => {
-      unsubChannels();
-      unsubMessages();
-    };
-  }, [currentOrg.id, isPlatformOwner]);
+    return unsubMessages;
+  }, [activeChatChannelId, currentOrg.id, isPlatformOwner]);
 
   // Multi-Tenant Isolation
   const tenantAnnouncements = useMemo(() => {
@@ -167,8 +189,12 @@ export const CommunicationProvider: React.FC<CommunicationProviderProps> = ({
   const tenantChatChannels = useMemo(() => {
     return chatChannels.filter(c => {
       if (c.orgId !== currentOrg.id) return false;
-      if (c.allowedRoles && c.allowedRoles.length > 0 && !c.allowedRoles.includes(currentUser.role)) {
-        return false;
+      if (c.allowedRoles && c.allowedRoles.length > 0) {
+        return c.allowedRoles.includes(currentUser.role);
+      }
+      // A private channel that predates role lists is faculty/admin-only.
+      if (c.isPrivate) {
+        return ['CENTER_ADMIN', 'TEACHER', 'PLATFORM_OWNER'].includes(currentUser.role);
       }
       return true;
     });
@@ -252,8 +278,10 @@ export const CommunicationProvider: React.FC<CommunicationProviderProps> = ({
     }
     if (
       targetChannel.allowedRoles &&
-      targetChannel.allowedRoles.length > 0 &&
-      !targetChannel.allowedRoles.includes(currentUser.role)
+      targetChannel.allowedRoles.length > 0
+        ? !targetChannel.allowedRoles.includes(currentUser.role)
+        : (targetChannel.isPrivate === true &&
+           !['CENTER_ADMIN', 'TEACHER', 'PLATFORM_OWNER'].includes(currentUser.role))
     ) {
       onShowToast(`You do not have permission to post in #${targetChannel.name}.`, 'error');
       return null;
@@ -342,7 +370,15 @@ export const CommunicationProvider: React.FC<CommunicationProviderProps> = ({
     const newChan: ChatChannel = {
       ...channelData,
       id: `chan-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      orgId: currentOrg.id
+      orgId: currentOrg.id,
+      // Always persist an explicit role list. A PUBLIC channel lists every role
+      // (rather than an empty list) so one `array-contains <role>` query can
+      // prove visibility for it — see `chatChannelVisible` in firestore.rules.
+      allowedRoles:
+        channelData.allowedRoles && channelData.allowedRoles.length > 0
+          ? channelData.allowedRoles
+          : ALL_CHAT_ROLES,
+      isPrivate: channelData.isPrivate ?? false
     };
     setChatChannels(prev => [...prev, newChan]);
     setActiveChatChannelId(newChan.id);

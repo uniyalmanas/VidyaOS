@@ -110,13 +110,23 @@ export const PtmProvider: React.FC<PtmProviderProps> = ({
     }
   }, [ptmEvents, ptmSlots]);
 
-  // Real-time Firestore subscriptions. A TEACHER session additionally pins the
-  // slot query to their own record id because the `ptmSlots` read rule only
-  // lets faculty through when the query does (see firestore.rules).
+  // Real-time Firestore subscriptions. The `ptmSlots` read rule hides other
+  // families' bookings, so each audience subscribes to the slices it may read:
+  // the desk sees the whole grid, faculty their own column, and students/
+  // parents see free slots plus their own bookings only.
   useEffect(() => {
     const targetOrg = isPlatformOwner ? undefined : currentOrg.id;
     const myTeacher = teachers.find(t => t.userId === currentUser.id);
     const teacherId = currentUser.role === 'TEACHER' && myTeacher ? myTeacher.id : undefined;
+    const canReadAllSlots =
+      isPlatformOwner ||
+      currentUser.role === 'CENTER_ADMIN' ||
+      currentUser.role === 'STAFF' ||
+      currentUser.role === 'PLATFORM_OWNER';
+    const bookerUserId =
+      currentUser.role === 'STUDENT' || currentUser.role === 'PARENT'
+        ? currentUser.id
+        : undefined;
 
     const unsubEvents = subscribeToPtmEvents(data => {
       if (data) setPtmEvents(data);
@@ -126,7 +136,9 @@ export const PtmProvider: React.FC<PtmProviderProps> = ({
         if (data) setPtmSlots(data);
       },
       targetOrg,
-      teacherId
+      teacherId,
+      bookerUserId,
+      canReadAllSlots
     );
     return () => {
       unsubEvents();

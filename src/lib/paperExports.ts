@@ -319,3 +319,85 @@ export async function downloadPaperDocx(
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function buildAnswerKeyHtml(paper: TestPaper, questions: QuestionItem[]): string {
+  const questionMap = new Map(questions.map(question => [question.id, question]));
+  const orderedQuestions = paper.questionIds
+    .map(id => questionMap.get(id))
+    .filter((question): question is QuestionItem => Boolean(question));
+  const meta = [
+    paper.examName || paper.subject,
+    paper.subject,
+    `Marks: ${paper.totalMarks}`,
+    `Duration: ${paper.durationMinutes} min`,
+  ].filter(Boolean).map(escapeHtml).join(' • ');
+
+  const questionHtml = orderedQuestions.map((question, index) => {
+    const options = Array.isArray(question.options) && question.options.length > 0
+      ? `<ol type="A">${question.options.map(option => `<li>${escapeHtml(option)}</li>`).join('')}</ol>`
+      : '';
+    const hindiPrompt = question.promptHindi
+      ? `<div lang="hi" class="hindi">${escapeHtml(question.promptHindi)}</div>`
+      : '';
+    const answerHindi = question.correctAnswerHindi
+      ? `<span lang="hi"> / ${escapeHtml(question.correctAnswerHindi)}</span>`
+      : '';
+    const solution = question.solution
+      ? `<div class="sol"><strong>Solution:</strong> ${escapeHtml(question.solution)}</div>`
+      : '';
+    const solutionHindi = question.solutionHindi
+      ? `<div class="sol" lang="hi"><strong>हल:</strong> ${escapeHtml(question.solutionHindi)}</div>`
+      : '';
+    return `<div class="q">
+      <div><strong>Q${index + 1}.</strong> ${escapeHtml(question.prompt)} <em>(${escapeHtml(question.marks)} marks)</em></div>
+      ${hindiPrompt}
+      ${options}
+      <div class="ans"><strong>Answer:</strong> ${escapeHtml(question.correctAnswer || '-')}${answerHindi}</div>
+      ${solution}${solutionHindi}
+    </div>`;
+  }).join('');
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(paper.title)} — Answer Key</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 24px; color: #111; line-height: 1.45; }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    .meta { color: #555; margin-bottom: 16px; font-size: 13px; }
+    .q { margin: 14px 0; padding: 12px; border: 1px solid #ddd; border-radius: 8px; page-break-inside: avoid; }
+    .ans { color: #0a7a3a; margin-top: 6px; }
+    .sol { color: #444; margin-top: 6px; font-size: 13px; }
+    .hindi { margin-top: 4px; }
+    ol { margin: 6px 0 0 18px; padding: 0; }
+    @media print { body { padding: 0; } .q { break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(paper.title)}</h1>
+  <div class="meta">${meta}</div>
+  ${questionHtml || '<p>No questions available for this paper.</p>'}
+</body>
+</html>`;
+}
+
+export function downloadAnswerKeyHtml(paper: TestPaper, questions: QuestionItem[]): void {
+  const blob = new Blob([buildAnswerKeyHtml(paper, questions)], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = window.document.createElement('a');
+  const fileBase = (paper.title || 'paper').replace(/[^a-z0-9-_ ]/gi, '_').trim() || 'paper';
+  link.href = url;
+  link.download = `${fileBase}-answer-key.html`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

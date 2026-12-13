@@ -2292,6 +2292,630 @@ async function main(): Promise<void> {
     throw err;
   }
 
+  console.log('\nSuite 17: Exam studio — question bank, papers, events, counters, finalize');
+  let suite17Step = 'setup';
+  try {
+    // The `student` client from Suite 1 is not linked to stud-rules-1; sign in
+    // the Suite 6 learner account, which IS the record's userId, for scoped
+    // attempt writes.
+    const examStudent = await makeClient('exam-student');
+    await signInWithEmailAndPassword(
+      examStudent.auth,
+      `rules-student-${stamp}@phone.vidyaos.in`,
+      PASSWORD
+    );
+    const examStudentUid = examStudent.auth.currentUser!.uid;
+
+    const questionDoc = (id: string, over: Record<string, unknown> = {}) => ({
+      id,
+      orgId: ORG_ID,
+      branchId: 'branch-rules',
+      subject: 'Mathematics',
+      classGrade: 'Class 10',
+      board: 'CBSE',
+      chapter: 'Real Numbers',
+      topic: 'Euclid’s division lemma',
+      type: 'mcq',
+      difficulty: 'easy',
+      prompt: 'HCF of 12 and 18?',
+      options: ['2', '4', '6', '8'],
+      correctAnswer: '6',
+      marks: 4,
+      negativeMarks: 1,
+      sourceType: 'manual',
+      createdByTeacherId: teacherUid,
+      createdAt: new Date().toISOString(),
+      ...over
+    });
+
+    const paperDoc = (id: string, over: Record<string, unknown> = {}) => ({
+      id,
+      orgId: ORG_ID,
+      branchId: 'branch-rules',
+      title: 'Rules Unit Test',
+      subject: 'Mathematics',
+      batchIds: ['batch-rules-1'],
+      mode: 'online',
+      durationMinutes: 60,
+      totalMarks: 4,
+      passingMarks: 2,
+      questionIds: ['q-rules-1'],
+      status: 'draft',
+      version: 1,
+      createdByTeacherId: teacherUid,
+      createdAt: new Date().toISOString(),
+      ...over
+    });
+
+    const eventDoc = (id: string, type: string, over: Record<string, unknown> = {}) => ({
+      id,
+      orgId: ORG_ID,
+      testPaperId: 'paper-rules-1',
+      actorUserId: teacherUid,
+      type,
+      createdAt: new Date().toISOString(),
+      ...over
+    });
+
+    const attemptDoc = (id: string, over: Record<string, unknown> = {}) => ({
+      id,
+      orgId: ORG_ID,
+      testPaperId: 'paper-rules-1',
+      studentId: 'stud-rules-1',
+      answers: { 'q-rules-1': '6' },
+      startedAt: '2026-11-02T10:00:00.000Z',
+      submittedAt: '2026-11-02T11:00:00.000Z',
+      score: 4,
+      maxScore: 4,
+      correctCount: 1,
+      wrongCount: 0,
+      unansweredCount: 0,
+      status: 'submitted',
+      ...over
+    });
+
+    const counterDoc = (id: string, over: Record<string, unknown> = {}) => ({
+      id,
+      orgId: ORG_ID,
+      yearMonth: '2026-12',
+      aiQuestionsGenerated: 0,
+      docScans: 0,
+      papersCreated: 1,
+      onlineAttempts: 0,
+      exports: 0,
+      updatedAt: new Date().toISOString(),
+      ...over
+    });
+
+    // --- question bank: staff/instructor write, learners are blind -----------
+    suite17Step = 'teacher creates a question';
+    await setDoc(doc(teacher.db, 'questions', 'q-rules-1'), questionDoc('q-rules-1'));
+    check('faculty may add a question to the bank', true);
+
+    suite17Step = 'teacher reads a question';
+    const teacherQuestionRead = (await getDoc(doc(teacher.db, 'questions', 'q-rules-1'))).exists();
+    check('faculty can read question answers/solutions', teacherQuestionRead);
+
+    suite17Step = 'staff creates a question';
+    await setDoc(doc(staff.db, 'questions', 'q-rules-staff'), questionDoc('q-rules-staff'));
+    check('the front desk may add a question', true);
+
+    suite17Step = 'student reads a question';
+    const studentQuestionReadDenied = await expectDenied('learner reads the answer key directly', () =>
+      getDoc(doc(examStudent.db, 'questions', 'q-rules-1'))
+    );
+    check('learners cannot read question answers directly', studentQuestionReadDenied);
+
+    suite17Step = 'student creates a question';
+    const studentQuestionCreateDenied = await expectDenied('learner adds a question', () =>
+      setDoc(doc(examStudent.db, 'questions', 'q-rules-student'), questionDoc('q-rules-student'))
+    );
+    check('learners cannot write the question bank', studentQuestionCreateDenied);
+
+    suite17Step = 'cross-org question write';
+    const crossQuestionDenied = await expectDenied('foreign admin adds a question here', () =>
+      setDoc(doc(adminOther.db, 'questions', 'q-rules-foreign'), questionDoc('q-rules-foreign'))
+    );
+    check('the question bank is tenant-isolated', crossQuestionDenied);
+
+    suite17Step = 'invalid question type';
+    const badQuestionTypeDenied = await expectDenied('question with an unknown type', () =>
+      setDoc(doc(teacher.db, 'questions', 'q-rules-bad'), questionDoc('q-rules-bad', { type: 'essay' }))
+    );
+    check('only the known question types are accepted', badQuestionTypeDenied);
+
+    suite17Step = 'question missing topic';
+    const noTopic = questionDoc('q-rules-notopic');
+    delete (noTopic as Record<string, unknown>).topic;
+    const noTopicDenied = await expectDenied('question with no topic', () =>
+      setDoc(doc(teacher.db, 'questions', 'q-rules-notopic'), noTopic)
+    );
+    check('a question must name a topic', noTopicDenied);
+
+    // --- test papers: instructor/desk write, tenant reads, identity pinned ---
+    suite17Step = 'teacher creates a draft paper';
+    await setDoc(doc(teacher.db, 'testPapers', 'paper-rules-1'), paperDoc('paper-rules-1'));
+    check('faculty may create a draft paper', true);
+
+    suite17Step = 'teacher publishes a paper';
+    await setDoc(
+      doc(teacher.db, 'testPapers', 'paper-rules-published'),
+      paperDoc('paper-rules-published', { status: 'published', approvedAt: new Date().toISOString(), approvedBy: teacherUid })
+    );
+    check('faculty may publish a paper', true);
+
+    suite17Step = 'staff creates a paper';
+    await setDoc(doc(staff.db, 'testPapers', 'paper-rules-staff'), paperDoc('paper-rules-staff', { id: 'paper-rules-staff' }));
+    check('the front desk may create a paper', true);
+
+    suite17Step = 'student reads a paper';
+    const studentPaperRead = (await getDoc(doc(examStudent.db, 'testPapers', 'paper-rules-1'))).exists();
+    check('a learner may read an assigned paper (no answer key in it)', studentPaperRead);
+
+    suite17Step = 'student creates a paper';
+    const studentPaperCreateDenied = await expectDenied('learner creates a paper', () =>
+      setDoc(doc(examStudent.db, 'testPapers', 'paper-rules-student'), paperDoc('paper-rules-student'))
+    );
+    check('learners cannot create papers', studentPaperCreateDenied);
+
+    suite17Step = 'cross-org paper write';
+    const crossPaperDenied = await expectDenied('foreign admin creates a paper here', () =>
+      setDoc(doc(adminOther.db, 'testPapers', 'paper-rules-foreign'), paperDoc('paper-rules-foreign'))
+    );
+    check('test papers are tenant-isolated on write', crossPaperDenied);
+
+    suite17Step = 'paper with unknown status';
+    const badPaperStatusDenied = await expectDenied('paper with an unknown status', () =>
+      setDoc(doc(teacher.db, 'testPapers', 'paper-rules-bad'), paperDoc('paper-rules-bad', { status: 'archived' }))
+    );
+    check('only draft/published/closed paper states are accepted', badPaperStatusDenied);
+
+    suite17Step = 'teacher moves paper org';
+    const movePaperOrgDenied = await expectDenied('faculty moves a paper to another centre', () =>
+      setDoc(doc(teacher.db, 'testPapers', 'paper-rules-1'), paperDoc('paper-rules-1', { orgId: OTHER_ORG_ID }))
+    );
+    check('the tenant of a paper is pinned on update', movePaperOrgDenied);
+
+    suite17Step = 'student updates a paper';
+    const studentPaperUpdateDenied = await expectDenied('learner edits a paper', () =>
+      setDoc(doc(examStudent.db, 'testPapers', 'paper-rules-1'), paperDoc('paper-rules-1', { title: 'Tampered' }))
+    );
+    check('learners cannot edit papers', studentPaperUpdateDenied);
+
+    suite17Step = 'student deletes a paper';
+    const studentPaperDeleteDenied = await expectDenied('learner deletes a paper', () =>
+      deleteDoc(doc(examStudent.db, 'testPapers', 'paper-rules-1'))
+    );
+    check('learners cannot delete papers', studentPaperDeleteDenied);
+
+    // --- attempts: the server's student-token submit path + teacher finalize --
+    suite17Step = 'server submit path (student creates own attempt)';
+    await setDoc(doc(examStudent.db, 'testAttempts', 'attempt-rules-own'), attemptDoc('attempt-rules-own'));
+    check('a learner may write their own submitted attempt (server submit path)', true);
+
+    suite17Step = 'server submit path (student updates own attempt)';
+    await setDoc(
+      doc(examStudent.db, 'testAttempts', 'attempt-rules-own'),
+      attemptDoc('attempt-rules-own', { status: 'graded' })
+    );
+    check('a learner may update their own attempt (server write path)', true);
+
+    suite17Step = 'learner edits a peer attempt';
+    await setDoc(doc(admin.db, 'testAttempts', 'attempt-rules-peer'), attemptDoc('attempt-rules-peer', { studentId: 'stud-rules-2' }));
+    const peerAttemptUpdateDenied = await expectDenied('learner grades a peer attempt', () =>
+      setDoc(
+        doc(examStudent.db, 'testAttempts', 'attempt-rules-peer'),
+        attemptDoc('attempt-rules-peer', { studentId: 'stud-rules-2', status: 'graded', score: 4 })
+      )
+    );
+    check('a learner cannot touch a peer attempt', peerAttemptUpdateDenied);
+
+    suite17Step = 'teacher finalizes an attempt';
+    await setDoc(
+      doc(teacher.db, 'testAttempts', 'attempt-rules-peer'),
+      attemptDoc('attempt-rules-peer', { studentId: 'stud-rules-2', status: 'graded', score: 3 })
+    );
+    check('faculty may finalize a submitted attempt (server finalize path)', true);
+
+    // --- exam events: the new finalized/exported vocabulary must be accepted -
+    suite17Step = 'published event';
+    await setDoc(doc(teacher.db, 'examEvents', `evt-pub-${stamp}`), eventDoc(`evt-pub-${stamp}`, 'published'));
+    check('a published exam event is accepted', true);
+
+    suite17Step = 'finalized event';
+    await setDoc(doc(teacher.db, 'examEvents', `evt-fin-${stamp}`), eventDoc(`evt-fin-${stamp}`, 'finalized', { studentId: 'stud-rules-1', message: 'Marks finalized: 3/4' }));
+    check('a finalized exam event is accepted (new union member)', true);
+
+    suite17Step = 'exported event';
+    await setDoc(doc(teacher.db, 'examEvents', `evt-exp-${stamp}`), eventDoc(`evt-exp-${stamp}`, 'exported', { message: 'Answer key exported' }));
+    check('an exported exam event is accepted (new union member)', true);
+
+    suite17Step = 'unknown event type';
+    const badEventDenied = await expectDenied('event with an unknown type', () =>
+      setDoc(doc(teacher.db, 'examEvents', `evt-bad-${stamp}`), eventDoc(`evt-bad-${stamp}`, 'bogus'))
+    );
+    check('only the known exam event types are accepted', badEventDenied);
+
+    suite17Step = 'cross-org event';
+    const crossEventDenied = await expectDenied('foreign admin logs an event here', () =>
+      setDoc(doc(adminOther.db, 'examEvents', `evt-foreign-${stamp}`), eventDoc(`evt-foreign-${stamp}`, 'published'))
+    );
+    check('exam events are tenant-isolated', crossEventDenied);
+
+    suite17Step = 'event update';
+    const eventUpdateDenied = await expectDenied('audit event is edited', () =>
+      updateDoc(doc(teacher.db, 'examEvents', `evt-fin-${stamp}`), { message: 'tampered' })
+    );
+    check('exam events are append-only (no update)', eventUpdateDenied);
+
+    suite17Step = 'event delete';
+    const eventDeleteDenied = await expectDenied('audit event is deleted', () =>
+      deleteDoc(doc(teacher.db, 'examEvents', `evt-fin-${stamp}`))
+    );
+    check('exam events are append-only (no delete)', eventDeleteDenied);
+
+    // --- usage counters: teachers bump their own org, only admins clear ------
+    suite17Step = 'teacher creates a counter';
+    const counterId = `usage-${ORG_ID}-2026-12`;
+    await setDoc(doc(teacher.db, 'usageCounters', counterId), counterDoc(counterId));
+    check('faculty may seed the monthly usage counter', true);
+
+    suite17Step = 'teacher bumps the counter';
+    await updateDoc(doc(teacher.db, 'usageCounters', counterId), { exports: 1, updatedAt: new Date().toISOString() });
+    check('faculty may bump exam usage', true);
+
+    suite17Step = 'malformed counter';
+    const badCounterDenied = await expectDenied('counter with a malformed month', () =>
+      setDoc(doc(teacher.db, 'usageCounters', `usage-bad-${stamp}`), counterDoc(`usage-bad-${stamp}`, { yearMonth: '12-2026' }))
+    );
+    check('a usage counter must carry a YYYY-MM month', badCounterDenied);
+
+    suite17Step = 'cross-org counter';
+    const crossCounterDenied = await expectDenied('foreign admin bumps this centre counter', () =>
+      setDoc(doc(adminOther.db, 'usageCounters', `usage-foreign-${stamp}`), counterDoc(`usage-foreign-${stamp}`))
+    );
+    check('usage counters are tenant-isolated', crossCounterDenied);
+
+    suite17Step = 'teacher deletes a counter';
+    const teacherCounterDeleteDenied = await expectDenied('faculty deletes the usage counter', () =>
+      deleteDoc(doc(teacher.db, 'usageCounters', counterId))
+    );
+    check('only the centre admin may clear a usage counter', teacherCounterDeleteDenied);
+
+    // Silence unused-variable lint for the captured uid (documented above).
+    void examStudentUid;
+  } catch (err) {
+    console.error(`\nSuite 17 failed at step: "${suite17Step}"`);
+    throw err;
+  }
+
+  console.log('\nSuite 18: VidyaChat — role-scoped channels and channel-gated messages');
+  let suite18Step = 'setup';
+  try {
+    // A public channel lists EVERY role (not an empty list) so the app's single
+    // `array-contains <role>` query can prove visibility (see firestore.rules).
+    const ALL_ROLES = ['PLATFORM_OWNER', 'CENTER_ADMIN', 'STAFF', 'TEACHER', 'STUDENT', 'PARENT'];
+    const channelDoc = (id: string, over: Record<string, unknown> = {}) => ({
+      id,
+      orgId: ORG_ID,
+      name: id,
+      displayName: `Rules ${id}`,
+      type: 'batch',
+      description: 'Rules-test channel',
+      allowedRoles: ALL_ROLES,
+      isPrivate: false,
+      ...over
+    });
+    const messageDoc = (
+      id: string,
+      channelId: string,
+      senderId: string,
+      over: Record<string, unknown> = {}
+    ) => ({
+      id,
+      channelId,
+      orgId: ORG_ID,
+      senderId,
+      senderName: 'Rules Sender',
+      senderRole: 'STUDENT',
+      content: 'Hello rules',
+      tag: 'general',
+      createdAt: 'Today, 10:00',
+      createdAtMs: Date.now(),
+      reactions: {},
+      ...over
+    });
+
+    // --- channel creation -----------------------------------------------------
+    suite18Step = 'admin creates a public channel';
+    await setDoc(doc(admin.db, 'chatChannels', 'chan-rules-public'), channelDoc('chan-rules-public'));
+    check('an admin may create a public channel (every role listed)', true);
+
+    suite18Step = 'admin creates a faculty channel';
+    await setDoc(
+      doc(admin.db, 'chatChannels', 'chan-rules-faculty'),
+      channelDoc('chan-rules-faculty', {
+        type: 'faculty',
+        allowedRoles: ['CENTER_ADMIN', 'TEACHER'],
+        isPrivate: true
+      })
+    );
+    check('an admin may create a private faculty channel', true);
+
+    suite18Step = 'student creates a channel';
+    const studentChannelCreateDenied = await expectDenied('learner creates a channel', () =>
+      setDoc(doc(student.db, 'chatChannels', 'chan-rules-student'), channelDoc('chan-rules-student'))
+    );
+    check('learners cannot create channels', studentChannelCreateDenied);
+
+    suite18Step = 'channel without allowedRoles';
+    const rolelessChannelDenied = await expectDenied('channel missing the explicit role list', () => {
+      const docData = channelDoc('chan-rules-roleless');
+      delete (docData as Record<string, unknown>).allowedRoles;
+      return setDoc(doc(admin.db, 'chatChannels', 'chan-rules-roleless'), docData);
+    });
+    check('new channels must declare allowedRoles explicitly', rolelessChannelDenied);
+
+    // --- channel reads --------------------------------------------------------
+    suite18Step = 'student reads the public channel';
+    const publicRead = (await getDoc(doc(student.db, 'chatChannels', 'chan-rules-public'))).exists();
+    check('a learner can read a public channel', publicRead);
+
+    suite18Step = 'student reads the faculty channel';
+    const facultyReadDenied = await expectDenied('learner reads the faculty lounge', () =>
+      getDoc(doc(student.db, 'chatChannels', 'chan-rules-faculty'))
+    );
+    check('a learner cannot read a role-restricted channel', facultyReadDenied);
+
+    suite18Step = 'teacher reads the faculty channel';
+    const teacherFacultyRead = (await getDoc(doc(teacher.db, 'chatChannels', 'chan-rules-faculty'))).exists();
+    check('faculty can read a channel that lists TEACHER', teacherFacultyRead);
+
+    suite18Step = 'staff reads the faculty channel';
+    const staffFacultyReadDenied = await expectDenied('front desk reads a TEACHER-only channel', () =>
+      getDoc(doc(staff.db, 'chatChannels', 'chan-rules-faculty'))
+    );
+    check('a role not listed in allowedRoles is denied', staffFacultyReadDenied);
+
+    suite18Step = 'cross-org channel read';
+    const crossChannelReadDenied = await expectDenied('foreign admin reads this channel', () =>
+      getDoc(doc(adminOther.db, 'chatChannels', 'chan-rules-public'))
+    );
+    check('chat channels are tenant-isolated', crossChannelReadDenied);
+
+    // --- constrained list queries (the client's exact shape) ------------------
+    suite18Step = 'student role query';
+    const studentRoleList = await getDocs(
+      query(
+        collection(student.db, 'chatChannels'),
+        where('orgId', '==', ORG_ID),
+        where('allowedRoles', 'array-contains', 'STUDENT')
+      )
+    );
+    const roleQueryIds = studentRoleList.docs.map(d => d.id);
+    check('the role-pinned query returns the public channel', roleQueryIds.includes('chan-rules-public'));
+    check('the role-pinned query skips a restricted channel', !roleQueryIds.includes('chan-rules-faculty'));
+
+    suite18Step = 'student unfiltered channel query';
+    const studentWholeOrgListDenied = await expectDenied('learner lists every channel in the org', () =>
+      getDocs(query(collection(student.db, 'chatChannels'), where('orgId', '==', ORG_ID)))
+    );
+    check('an unfiltered channel list is denied once it touches a restricted doc', studentWholeOrgListDenied);
+
+    // --- channel updates ------------------------------------------------------
+    suite18Step = 'student bumps the last message';
+    await updateDoc(doc(student.db, 'chatChannels', 'chan-rules-public'), {
+      lastMessage: 'Hi',
+      lastMessageTime: '10:01',
+      lastMessageMs: Date.now()
+    });
+    check('any member may bump the last-message preview', true);
+
+    suite18Step = 'student rewrites allowedRoles';
+    const roleRewriteDenied = await expectDenied('learner adds STUDENT to a restricted channel', () =>
+      updateDoc(doc(student.db, 'chatChannels', 'chan-rules-faculty'), {
+        allowedRoles: ['CENTER_ADMIN', 'TEACHER', 'STUDENT']
+      })
+    );
+    check('only the desk may retune channel roles', roleRewriteDenied);
+
+    suite18Step = 'admin retunes allowedRoles';
+    await updateDoc(doc(admin.db, 'chatChannels', 'chan-rules-faculty'), {
+      allowedRoles: ['CENTER_ADMIN', 'TEACHER', 'STAFF']
+    });
+    check('the desk may retune channel roles', true);
+
+    // --- messages: channel visibility is re-checked per message ---------------
+    suite18Step = 'teacher posts to the faculty channel';
+    const teacherUid = teacher.auth.currentUser!.uid;
+    await setDoc(
+      doc(teacher.db, 'chatMessages', 'msg-rules-faculty'),
+      messageDoc('msg-rules-faculty', 'chan-rules-faculty', teacherUid, { senderRole: 'TEACHER' })
+    );
+    check('faculty may post to a channel they can read', true);
+
+    suite18Step = 'student posts to the faculty channel';
+    const studentFacultyPostDenied = await expectDenied('learner posts to the faculty lounge', () =>
+      setDoc(
+        doc(student.db, 'chatMessages', 'msg-rules-student-faculty'),
+        messageDoc('msg-rules-student-faculty', 'chan-rules-faculty', student.auth.currentUser!.uid)
+      )
+    );
+    check('a learner cannot post to a channel they cannot read', studentFacultyPostDenied);
+
+    suite18Step = 'student posts to the public channel';
+    await setDoc(
+      doc(student.db, 'chatMessages', 'msg-rules-public'),
+      messageDoc('msg-rules-public', 'chan-rules-public', student.auth.currentUser!.uid)
+    );
+    check('a learner may post to a public channel', true);
+
+    suite18Step = 'student reads the public message';
+    const publicMessageRead = (await getDoc(doc(student.db, 'chatMessages', 'msg-rules-public'))).exists();
+    check('a learner can read public-channel messages', publicMessageRead);
+
+    suite18Step = 'student reads the faculty message';
+    const facultyMessageReadDenied = await expectDenied('learner reads a faculty-lounge message by id', () =>
+      getDoc(doc(student.db, 'chatMessages', 'msg-rules-faculty'))
+    );
+    check('message reads inherit the parent channel visibility', facultyMessageReadDenied);
+
+    suite18Step = 'student queries faculty messages';
+    const facultyMessageListDenied = await expectDenied('learner lists faculty-lounge messages', () =>
+      getDocs(
+        query(
+          collection(student.db, 'chatMessages'),
+          where('channelId', '==', 'chan-rules-faculty')
+        )
+      )
+    );
+    check('a message list pinned to a hidden channel is denied', facultyMessageListDenied);
+
+    suite18Step = 'spoofed sender';
+    const spoofedSenderDenied = await expectDenied('message claiming another sender', () =>
+      setDoc(
+        doc(student.db, 'chatMessages', 'msg-rules-spoof'),
+        messageDoc('msg-rules-spoof', 'chan-rules-public', teacherUid)
+      )
+    );
+    check('a message must be stamped with the caller uid', spoofedSenderDenied);
+
+    suite18Step = 'cross-org message';
+    const crossMessageDenied = await expectDenied('foreign admin posts into this channel', () =>
+      setDoc(
+        doc(adminOther.db, 'chatMessages', 'msg-rules-foreign'),
+        messageDoc('msg-rules-foreign', 'chan-rules-public', adminOther.auth.currentUser!.uid)
+      )
+    );
+    check('chat messages are tenant-isolated', crossMessageDenied);
+  } catch (err) {
+    console.error(`\nSuite 18 failed at step: "${suite18Step}"`);
+    throw err;
+  }
+
+  console.log('\nSuite 19: PTM privacy — other families cannot read a booked slot');
+  let suite19Step = 'setup';
+  try {
+    const ptmStudent = await makeClient('ptm-privacy-student');
+    await signInWithEmailAndPassword(
+      ptmStudent.auth,
+      `rules-student-${stamp}@phone.vidyaos.in`,
+      PASSWORD
+    );
+    const ptmParent = await makeClient('ptm-privacy-parent');
+    await signInWithEmailAndPassword(
+      ptmParent.auth,
+      `rules-parent-${stamp}@phone.vidyaos.in`,
+      PASSWORD
+    );
+    const ptmStudentUid = ptmStudent.auth.currentUser!.uid;
+    const ptmParentUid = ptmParent.auth.currentUser!.uid;
+
+    const eventDoc = {
+      id: 'ptm-priv-event',
+      orgId: ORG_ID,
+      branchId: 'branch-rules',
+      title: 'Privacy PTM',
+      date: '2026-11-20',
+      startTime: '16:00',
+      endTime: '17:00',
+      slotMinutes: 15,
+      teacherIds: ['teach-rules-1'],
+      createdBy: adminUid,
+      createdAt: new Date().toISOString()
+    };
+    const slotDoc = (id: string, over: Record<string, unknown> = {}) => ({
+      id,
+      orgId: ORG_ID,
+      branchId: 'branch-rules',
+      eventId: 'ptm-priv-event',
+      teacherId: 'teach-rules-1',
+      startsAt: '2026-11-20T16:00',
+      endsAt: '2026-11-20T16:15',
+      status: 'available',
+      ...over
+    });
+
+    suite19Step = 'desk opens the window';
+    await setDoc(doc(admin.db, 'ptmEvents', 'ptm-priv-event'), eventDoc);
+    await setDoc(doc(admin.db, 'ptmSlots', 'ptm-priv-avail'), slotDoc('ptm-priv-avail'));
+    await setDoc(doc(admin.db, 'ptmSlots', 'ptm-priv-booked'), slotDoc('ptm-priv-booked', {
+      startsAt: '2026-11-20T16:15',
+      endsAt: '2026-11-20T16:30'
+    }));
+    check('desk cuts a privacy-test grid', true);
+
+    suite19Step = 'parent books a slot';
+    await setDoc(doc(ptmParent.db, 'ptmSlots', 'ptm-priv-booked'), slotDoc('ptm-priv-booked', {
+      startsAt: '2026-11-20T16:15',
+      endsAt: '2026-11-20T16:30',
+      status: 'booked',
+      bookedByUserId: ptmParentUid,
+      bookedStudentId: 'stud-rules-1',
+      bookedForName: 'Rules Student',
+      bookedAt: new Date().toISOString()
+    }));
+    check('a parent claims a slot', true);
+
+    suite19Step = 'booker reads the booking';
+    const bookerRead = (await getDoc(doc(ptmParent.db, 'ptmSlots', 'ptm-priv-booked'))).exists();
+    check('the booking family can read its own slot', bookerRead);
+
+    suite19Step = 'linked student reads the booking';
+    const linkedStudentRead = (await getDoc(doc(ptmStudent.db, 'ptmSlots', 'ptm-priv-booked'))).exists();
+    check('the linked learner can read the family booking', linkedStudentRead);
+
+    suite19Step = 'outsider reads the booking';
+    const outsiderReadDenied = await expectDenied('an unrelated learner reads the booking', () =>
+      getDoc(doc(student.db, 'ptmSlots', 'ptm-priv-booked'))
+    );
+    check('another family cannot read the booked slot', outsiderReadDenied);
+
+    suite19Step = 'outsider reads a free slot';
+    const outsiderFreeRead = (await getDoc(doc(student.db, 'ptmSlots', 'ptm-priv-avail'))).exists();
+    check('every family can still see free slots', outsiderFreeRead);
+
+    suite19Step = 'outsider unfiltered query';
+    const outsiderWholeGridDenied = await expectDenied('an unrelated learner lists the whole grid', () =>
+      getDocs(query(collection(student.db, 'ptmSlots'), where('orgId', '==', ORG_ID)))
+    );
+    check('an unfiltered slot list is denied once it touches a private booking', outsiderWholeGridDenied);
+
+    suite19Step = 'outsider sees free slots via query';
+    const outsiderFreeList = await getDocs(
+      query(collection(student.db, 'ptmSlots'), where('orgId', '==', ORG_ID), where('status', '==', 'available'))
+    );
+    check('the free-slot query is provable', !outsiderFreeList.empty);
+
+    suite19Step = 'family own-bookings query';
+    const parentOwnList = await getDocs(
+      query(
+        collection(ptmParent.db, 'ptmSlots'),
+        where('orgId', '==', ORG_ID),
+        where('bookedByUserId', '==', ptmParentUid)
+      )
+    );
+    check('the family own-bookings query returns the claim', !parentOwnList.empty);
+
+    suite19Step = 'desk reads the booking';
+    const adminRead = (await getDoc(doc(admin.db, 'ptmSlots', 'ptm-priv-booked'))).exists();
+    const staffRead = (await getDoc(doc(staff.db, 'ptmSlots', 'ptm-priv-booked'))).exists();
+    check('the desk can read every booking', adminRead && staffRead);
+
+    suite19Step = 'faculty reads their own diary booking';
+    const teacherRead = (await getDoc(doc(teacher.db, 'ptmSlots', 'ptm-priv-booked'))).exists();
+    check('the assigned teacher can read the booking in their diary', teacherRead);
+
+    suite19Step = 'cleanup';
+    await deleteDoc(doc(admin.db, 'ptmSlots', 'ptm-priv-booked'));
+    await deleteDoc(doc(admin.db, 'ptmSlots', 'ptm-priv-avail'));
+    await deleteDoc(doc(admin.db, 'ptmEvents', 'ptm-priv-event'));
+    check('desk cleanup complete', true);
+  } catch (err) {
+    console.error(`\nSuite 19 failed at step: "${suite19Step}"`);
+    throw err;
+  }
+
   console.log('\n----------------------------------------');
   console.log(`Results: ${passed} passed, ${failed} failed.`);
   console.log('----------------------------------------\n');

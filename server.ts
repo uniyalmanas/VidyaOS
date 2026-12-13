@@ -188,12 +188,85 @@ async function verifyFirebaseIdToken(idToken: string): Promise<string | null> {
   return result.users?.[0]?.localId || null;
 }
 
+/**
+ * Service-account access token for Firestore reads that must bypass the
+ * caller-scoped rules (grading an online test needs the answer key, which
+ * students must never be able to read directly).
+ *
+ * On Cloud Run the default service account token comes from the metadata
+ * server. For local/staging runs an explicit `GOOGLE_OAUTH_ACCESS_TOKEN`
+ * (e.g. `gcloud auth application-default print-access-token`) can be supplied.
+ * When neither is available callers fall back to the signed-in user's token, so
+ * staff flows keep working without admin credentials.
+ */
+let serverAccessTokenCache: { token: string; expiresAt: number } | null = null;
+async function getServerAccessToken(): Promise<string | null> {
+  const staticToken = (process.env.GOOGLE_OAUTH_ACCESS_TOKEN || '').trim();
+  if (staticToken) return staticToken;
+  if (serverAccessTokenCache && Date.now() < serverAccessTokenCache.expiresAt - 60_000) {
+    return serverAccessTokenCache.token;
+  }
+  try {
+    const response = await fetch(
+      'http://metadata.google.internal/computeMetadata/v1/instance/service-account/token',
+      { headers: { 'Metadata-Flavor': 'Google' }, signal: AbortSignal.timeout(1500) }
+    );
+    if (!response.ok) return null;
+    const payload = await response.json() as { access_token?: string; expires_in?: number };
+    if (!payload.access_token) return null;
+    serverAccessTokenCache = {
+      token: payload.access_token,
+      expiresAt: Date.now() + (Number(payload.expires_in) || 3600) * 1000,
+    };
+    return payload.access_token;
+  } catch {
+    return null;
+  }
+}
+
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
   app.disable('x-powered-by');
   app.use(express.json({ limit: '256kb' }));
+
+  // Roles allowed to spend org-scoped AI/exam resources. Keep in sync with the
+  // staff checks inside firestore.rules.
+  const ORG_STAFF_ROLES = ['CENTER_ADMIN', 'STAFF', 'TEACHER', 'PLATFORM_OWNER'];
+
+  /**
+   * Authoritative org + staff check for AI/document/exam endpoints. Verifies
+   * the Firebase ID token, then proves the caller's profile belongs to the
+   * requested org and holds a staff/faculty role. Sends the error response and
+   * returns null when denied, so callers can `if (!actor) return;`.
+   */
+  async function resolveOrgStaff(req: any, res: any, orgId: string, action: string) {
+    const idToken = readBearerToken(req);
+    if (!idToken) {
+      res.status(401).json({ error: 'Authentication is required.' });
+      return null;
+    }
+    const userId = await verifyFirebaseIdToken(idToken);
+    if (!userId) {
+      res.status(401).json({ error: 'Your session is invalid or expired. Sign in again.' });
+      return null;
+    }
+    if (typeof orgId !== 'string' || !orgId) {
+      res.status(400).json({ error: 'orgId is required.' });
+      return null;
+    }
+    const userDoc = await fsGet(idToken, `users/${encodeURIComponent(userId)}`).catch(() => null);
+    if (
+      !userDoc ||
+      userDoc.orgId !== orgId ||
+      !ORG_STAFF_ROLES.includes(String(userDoc.role || ''))
+    ) {
+      res.status(403).json({ error: `Only institute staff can ${action}.` });
+      return null;
+    }
+    return { idToken, userId, userDoc };
+  }
 
   app.post('/api/search-grounding', async (req, res) => {
     try {
@@ -259,20 +332,14 @@ Query: "${queryText}"`;
 
   app.post('/api/usage/check-bump', express.json({ limit: '8kb' }), async (req, res) => {
     try {
-      const authorization = req.header('authorization') || '';
-      const tokenMatch = authorization.match(/^Bearer\s+(\S+)$/i);
-      if (!tokenMatch) return res.status(401).json({ error: 'Authentication is required.' });
-      const idToken = tokenMatch[1];
-      const userId = await verifyFirebaseIdToken(idToken);
-      if (!userId) return res.status(401).json({ error: 'Invalid session.' });
       const { orgId, metric, amount } = req.body || {};
       const allowedMetrics = ['papersCreated','exports','aiQuestionsGenerated','docScans','onlineAttempts'] as const;
-      if (typeof orgId !== 'string' || !orgId) return res.status(400).json({ error: 'orgId is required.' });
       if (typeof metric !== 'string' || !allowedMetrics.includes(metric as any)) return res.status(400).json({ error: 'Invalid metric.' });
       const amt = Math.max(1, Math.min(500, Number(amount) || 1));
-      const userDoc = await fsGet(idToken, `users/${encodeURIComponent(userId)}`).catch(()=>null);
-      const sameOrg = userDoc?.orgId === orgId;
-      if (!sameOrg) return res.status(403).json({ error: 'Access denied.' });
+
+      const actor = await resolveOrgStaff(req, res, orgId, 'update plan usage');
+      if (!actor) return;
+      const { idToken } = actor;
 
       const quota = await getOrgQuota(idToken, orgId);
       const metricToLimit: any = {
@@ -303,30 +370,27 @@ Query: "${queryText}"`;
         return res.status(429).json({ error: 'Rate limit reached. Try again shortly.' });
       }
 
-      const authorization = req.header('authorization') || '';
-      const tokenMatch = authorization.match(/^Bearer\s+(\S+)$/i);
-      if (!tokenMatch) return res.status(401).json({ error: 'Authentication is required.' });
-
-      const idToken = tokenMatch[1];
-      const userId = await verifyFirebaseIdToken(idToken);
-      if (!userId) return res.status(401).json({ error: 'Your session is invalid or expired. Sign in again.' });
+      const body = req.body || {};
+      const orgId = typeof body.orgId === 'string' ? body.orgId.trim() : '';
+      const actor = await resolveOrgStaff(req, res, orgId, 'generate AI questions');
+      if (!actor) return;
+      const { idToken, userId } = actor;
       if (!allowSearchRequest(`user:${userId}`)) {
         return res.status(429).json({ error: 'Rate limit reached. Try again shortly.' });
       }
 
-      const body = req.body || {};
-      const orgId = typeof body.orgId === 'string' ? body.orgId.trim() : '';
-      if (orgId) {
-        try {
-          const quota = await getOrgQuota(idToken, orgId);
-          const usage = await getUsageCounter(idToken, orgId);
-          const nextCount = Number(usage.aiQuestionsGenerated || 0) + Math.min(20, Math.max(1, Number(body.count) || 5));
-          if (quotaExceeded(quota.maxAiQuestionsPerMonth, nextCount)) {
-            return res.status(429).json({ error: 'Monthly AI question quota reached for this plan. Upgrade plan or wait for next month.' });
-          }
-        } catch (e) {
-          console.warn('Quota check skipped (ai generate):', e);
+      // Quota lookup fails CLOSED: if the plan/usage record cannot be read we
+      // refuse to spend AI credits rather than silently skipping the check.
+      try {
+        const quota = await getOrgQuota(idToken, orgId);
+        const usage = await getUsageCounter(idToken, orgId);
+        const nextCount = Number(usage.aiQuestionsGenerated || 0) + Math.min(20, Math.max(1, Number(body.count) || 5));
+        if (quotaExceeded(quota.maxAiQuestionsPerMonth, nextCount)) {
+          return res.status(429).json({ error: 'Monthly AI question quota reached for this plan. Upgrade plan or wait for next month.' });
         }
+      } catch (e) {
+        console.error('Quota check failed (ai generate):', e);
+        return res.status(503).json({ error: 'Could not verify your plan quota. Try again shortly.' });
       }
       const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 80) : '';
       const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 120) : '';
@@ -388,26 +452,14 @@ Return ONLY a JSON array of objects, each with:
 
   app.post('/api/exams/analyze-format', async (req, res) => {
     try {
-      const authorization = req.header('authorization') || '';
-      const tokenMatch = authorization.match(/^Bearer\s+(\S+)$/i);
-      if (!tokenMatch) return res.status(401).json({ error: 'Authentication is required.' });
-
-      const idToken = tokenMatch[1];
-      const userId = await verifyFirebaseIdToken(idToken);
-      if (!userId) return res.status(401).json({ error: 'Your session is invalid or expired. Sign in again.' });
-
       const body = req.body || {};
       const orgId = typeof body.orgId === 'string' ? body.orgId.trim() : '';
+      const actor = await resolveOrgStaff(req, res, orgId, 'analyze paper formats');
+      if (!actor) return;
+
       const sourceText = typeof body.sourceText === 'string' ? body.sourceText.trim().slice(0, 30000) : '';
       const sourceFileUrl = typeof body.sourceFileUrl === 'string' ? body.sourceFileUrl.trim() : '';
       if (!sourceText && !sourceFileUrl) return res.status(400).json({ error: 'Reference-paper text or PDF/image is required.' });
-
-      const userDoc = orgId
-        ? await fsGet(idToken, `users/${encodeURIComponent(userId)}`).catch(() => null)
-        : null;
-      if (!orgId || userDoc?.orgId !== orgId || !['CENTER_ADMIN', 'STAFF', 'TEACHER', 'PLATFORM_OWNER'].includes(userDoc?.role)) {
-        return res.status(403).json({ error: 'Only institute staff can analyze paper formats.' });
-      }
 
       let sourceImage: { mimeType: string; data: string } | undefined;
       if (sourceFileUrl) {
@@ -512,25 +564,15 @@ When a PDF/image is attached, inspect its visible page layout as well as the tex
 
   app.post('/api/ai/revise-question', async (req, res) => {
     try {
-      const authorization = req.header('authorization') || '';
-      const tokenMatch = authorization.match(/^Bearer\s+(\S+)$/i);
-      if (!tokenMatch) return res.status(401).json({ error: 'Authentication is required.' });
-
-      const idToken = tokenMatch[1];
-      const userId = await verifyFirebaseIdToken(idToken);
-      if (!userId) return res.status(401).json({ error: 'Your session is invalid or expired. Sign in again.' });
-
       const body = req.body || {};
       const orgId = typeof body.orgId === 'string' ? body.orgId.trim() : '';
+      const actor = await resolveOrgStaff(req, res, orgId, 'revise question-bank content');
+      if (!actor) return;
+
       const feedback = typeof body.feedback === 'string' ? body.feedback.trim().slice(0, 3000) : '';
       const inputQuestion = body.question;
-      if (!orgId || !feedback || !inputQuestion || typeof inputQuestion !== 'object') {
-        return res.status(400).json({ error: 'Organization, question, and revision instructions are required.' });
-      }
-
-      const userDoc = await fsGet(idToken, `users/${encodeURIComponent(userId)}`).catch(() => null);
-      if (userDoc?.orgId !== orgId || !['CENTER_ADMIN', 'STAFF', 'TEACHER', 'PLATFORM_OWNER'].includes(userDoc?.role)) {
-        return res.status(403).json({ error: 'Only institute staff can revise question-bank content.' });
+      if (!feedback || !inputQuestion || typeof inputQuestion !== 'object') {
+        return res.status(400).json({ error: 'Question and revision instructions are required.' });
       }
 
       const question = {
@@ -583,26 +625,25 @@ ${feedback}`;
         return res.status(429).json({ error: 'Rate limit reached. Try again shortly.' });
       }
 
-      const authorization = req.header('authorization') || '';
-      const tokenMatch = authorization.match(/^Bearer\s+(\S+)$/i);
-      if (!tokenMatch) return res.status(401).json({ error: 'Authentication is required.' });
-
-      const idToken = tokenMatch[1];
-      const userId = await verifyFirebaseIdToken(idToken);
-      if (!userId) return res.status(401).json({ error: 'Your session is invalid or expired. Sign in again.' });
+      const body = req.body || {};
+      const orgId = typeof body.orgId === 'string' ? body.orgId.trim() : '';
+      const actor = await resolveOrgStaff(req, res, orgId, 'scan documents');
+      if (!actor) return;
+      const { idToken } = actor;
 
       const parserBaseUrl = (process.env.DOC_PARSER_URL || '').replace(/\/+$/, '');
 
-      const body = req.body || {};
-      const orgId = typeof body.orgId === 'string' ? body.orgId.trim() : '';
-      if (orgId) {
-        try {
-          const quota = await getOrgQuota(idToken, orgId);
-          const usage = await getUsageCounter(idToken, orgId);
-          if (quotaExceeded(quota.maxDocScansPerMonth, Number(usage.docScans || 0) + 1)) {
-            return res.status(429).json({ error: 'Monthly document scan quota reached for this plan.' });
-          }
-        } catch (e) { console.warn('Quota check skipped (doc parse):', e); }
+      // Quota lookup fails CLOSED — never run paid OCR/AI while the plan state
+      // is unknown.
+      try {
+        const quota = await getOrgQuota(idToken, orgId);
+        const usage = await getUsageCounter(idToken, orgId);
+        if (quotaExceeded(quota.maxDocScansPerMonth, Number(usage.docScans || 0) + 1)) {
+          return res.status(429).json({ error: 'Monthly document scan quota reached for this plan.' });
+        }
+      } catch (e) {
+        console.error('Quota check failed (doc parse):', e);
+        return res.status(503).json({ error: 'Could not verify your plan quota. Try again shortly.' });
       }
       const fileUrl = typeof body.fileUrl === 'string' ? body.fileUrl.trim() : '';
       const filename = typeof body.filename === 'string' ? body.filename.trim() : undefined;
@@ -747,12 +788,22 @@ ${markdown.slice(0, 18000)}`;
     for (const [k, v] of Object.entries(doc.fields || {})) out[k] = fromFsValue(v);
     return out;
   }
-  async function fsGet(idToken: string, docPath: string) {
+  async function fsGetWithToken(accessToken: string, docPath: string) {
     if (!FIRESTORE_BASE) throw new Error('Firestore project not configured.');
-    const resp = await fetch(`${FIRESTORE_BASE}/${docPath}`, { headers: { Authorization: `Bearer ${idToken}` }, signal: AbortSignal.timeout(10000) });
+    const resp = await fetch(`${FIRESTORE_BASE}/${docPath}`, { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10000) });
     if (resp.status === 404) return null;
     if (!resp.ok) throw new Error(`Firestore read failed (${resp.status})`);
     return fromFsDoc(await resp.json());
+  }
+  async function fsGet(idToken: string, docPath: string) {
+    return fsGetWithToken(idToken, docPath);
+  }
+  // Reads that must not be constrained by the caller's Firestore rules (answer
+  // keys during server grading). Uses the service-account token when present,
+  // otherwise degrades to the caller's token.
+  async function fsGetTrusted(idToken: string, docPath: string) {
+    const serverToken = await getServerAccessToken();
+    return serverToken ? fsGetWithToken(serverToken, docPath) : fsGet(idToken, docPath);
   }
   async function fsSet(idToken: string, docPath: string, data: any, merge = false) {
     if (!FIRESTORE_BASE) throw new Error('Firestore project not configured.');
@@ -866,7 +917,7 @@ ${markdown.slice(0, 18000)}`;
       const attemptId = `att-${session.testPaperId}-${session.studentId}`;
       const attempt = await fsGet(idToken, `testAttempts/${encodeURIComponent(attemptId)}`);
       const qIds: string[] = Array.isArray(paper?.questionIds) ? paper.questionIds.slice(0, 300) : [];
-      const questionDocs = await Promise.all(qIds.map(qid => fsGet(idToken, `questions/${encodeURIComponent(qid)}`).catch(()=>null)));
+      const questionDocs = await Promise.all(qIds.map(qid => fsGetTrusted(idToken, `questions/${encodeURIComponent(qid)}`).catch(()=>null)));
       const showSolutions = paper?.showSolutionsAfterSubmit !== false || isStaff;
       const questions = questionDocs.filter(Boolean).map((q: any) => ({
         id: q.id, type: q.type, prompt: q.prompt, promptHindi: q.promptHindi || undefined,
@@ -957,7 +1008,7 @@ ${markdown.slice(0, 18000)}`;
         const exp = new Date(existing.expiresAt).getTime();
         if (existing.status === 'active' && Number.isFinite(exp) && now < exp) {
           const qIds: string[] = Array.isArray(paper.questionIds) ? paper.questionIds.slice(0, 300) : [];
-          const questionDocs = await Promise.all(qIds.map(qid => fsGet(idToken, `questions/${encodeURIComponent(qid)}`).catch(()=>null)));
+          const questionDocs = await Promise.all(qIds.map(qid => fsGetTrusted(idToken, `questions/${encodeURIComponent(qid)}`).catch(()=>null)));
           const safeQuestions = questionDocs.filter(Boolean).map((q: any) => ({
             id: q.id, type: q.type, subject: q.subject, chapter: q.chapter, topic: q.topic,
             difficulty: q.difficulty, prompt: q.prompt, promptHindi: q.promptHindi || undefined,
@@ -985,7 +1036,7 @@ ${markdown.slice(0, 18000)}`;
       const durationMs = Math.max(1, Number(paper.durationMinutes || 60)) * 60 * 1000;
       const expiresAtMs = Math.min(now + durationMs, Number.isFinite(schedEnd) ? schedEnd : now + durationMs);
       const qIds: string[] = Array.isArray(paper.questionIds) ? paper.questionIds.slice(0, 300) : [];
-      const questionDocs = await Promise.all(qIds.map(qid => fsGet(idToken, `questions/${encodeURIComponent(qid)}`).catch(()=>null)));
+      const questionDocs = await Promise.all(qIds.map(qid => fsGetTrusted(idToken, `questions/${encodeURIComponent(qid)}`).catch(()=>null)));
       const safeQuestions = questionDocs.filter(Boolean).map((q: any) => ({
         id: q.id, type: q.type, subject: q.subject, chapter: q.chapter, topic: q.topic,
         difficulty: q.difficulty, prompt: q.prompt, promptHindi: q.promptHindi || undefined,
@@ -1080,7 +1131,7 @@ ${markdown.slice(0, 18000)}`;
       const paper = await fsGet(idToken, `testPapers/${encodeURIComponent(session.testPaperId)}`);
       if (!paper) return res.status(404).json({ error: 'Test paper not found.' });
       const qIds: string[] = Array.isArray(paper.questionIds) ? paper.questionIds.slice(0, 300) : [];
-      const questionDocs = await Promise.all(qIds.map(qid => fsGet(idToken, `questions/${encodeURIComponent(qid)}`).catch(()=>null)));
+      const questionDocs = await Promise.all(qIds.map(qid => fsGetTrusted(idToken, `questions/${encodeURIComponent(qid)}`).catch(()=>null)));
       const questions = questionDocs.filter(Boolean);
 
       const finalAnswers = sanitizeAnswers(answers ?? session.answers ?? {});
@@ -1143,6 +1194,523 @@ ${markdown.slice(0, 18000)}`;
       return res.status(500).json({ error: 'Could not submit exam.' });
     }
   });
+
+  // -------------------- Exam admin endpoints (server-authoritative) --------------------
+  const EXAM_STAFF_ROLES = ['CENTER_ADMIN', 'STAFF', 'TEACHER', 'PLATFORM_OWNER'];
+
+  function readBearerToken(req: any): string | null {
+    const authorization = req.header('authorization') || '';
+    const match = authorization.match(/^Bearer\s+(\S+)$/i);
+    return match ? match[1] : null;
+  }
+
+  async function resolveExamActor(idToken: string) {
+    const userId = await verifyFirebaseIdToken(idToken);
+    if (!userId) return null;
+    const userDoc = await fsGet(idToken, `users/${encodeURIComponent(userId)}`).catch(() => null);
+    return { userId, userDoc };
+  }
+
+  function actorCanManageExamOrg(actor: any, orgId: string) {
+    return !!actor?.userDoc && actor.userDoc.orgId === orgId && EXAM_STAFF_ROLES.includes(String(actor.userDoc.role || ''));
+  }
+
+  function uniqueIdList(input: any, max = 300): string[] {
+    if (!Array.isArray(input)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of input) {
+      if (typeof raw !== 'string') continue;
+      const id = raw.trim();
+      if (!id || id.length > 150 || seen.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+      if (out.length >= max) break;
+    }
+    return out;
+  }
+
+  function clampText(value: any, max: number): string {
+    if (typeof value !== 'string') return '';
+    const trimmed = value.trim();
+    return trimmed.length > max ? trimmed.slice(0, max) : trimmed;
+  }
+
+  function sanitizePaperSections(input: any, allowedIds: Set<string>) {
+    if (!Array.isArray(input)) return [];
+    const out: any[] = [];
+    for (const raw of input.slice(0, 30)) {
+      if (!isObj(raw)) continue;
+      const title = clampText(raw.title, 200);
+      const questionIds = uniqueIdList(raw.questionIds, 300).filter(id => allowedIds.has(id));
+      if (!title || questionIds.length === 0) continue;
+      const section: any = { title, questionIds };
+      const instructions = clampText(raw.instructions, 2000);
+      if (instructions) section.instructions = instructions;
+      out.push(section);
+    }
+    return out;
+  }
+
+  async function loadOrgQuestionDocs(idToken: string, orgId: string, ids: string[]) {
+    const docs: any[] = [];
+    // Fetch in bounded batches so a 300-question paper does not open 300 sockets at once.
+    for (let start = 0; start < ids.length; start += 20) {
+      const batch = ids.slice(start, start + 20);
+      const batchDocs = await Promise.all(batch.map(id => fsGet(idToken, `questions/${encodeURIComponent(id)}`).catch(() => null)));
+      docs.push(...batchDocs);
+    }
+    const found: any[] = [];
+    const missing: string[] = [];
+    const foreign: string[] = [];
+    docs.forEach((doc, index) => {
+      if (!doc) missing.push(ids[index]);
+      else if (doc.orgId !== orgId) foreign.push(ids[index]);
+      else found.push(doc);
+    });
+    return { found, missing, foreign };
+  }
+
+  function validatePaperForPublish(paper: any, questions: any[]) {
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    if (!clampText(paper.title, 200)) errors.push('Paper title is required.');
+    if (!clampText(paper.subject, 100)) errors.push('Subject is required.');
+    if (questions.length === 0) errors.push('Select at least one question.');
+    const duration = Number(paper.durationMinutes || 0);
+    if (duration < 5 || duration > 600) errors.push('Duration must be between 5 and 600 minutes.');
+    const seen = new Set<string>();
+    let totalMarks = 0;
+    for (const question of questions) {
+      if (seen.has(question.id)) errors.push(`Duplicate question selected: ${question.id}.`);
+      seen.add(question.id);
+      const marks = Number(question.marks || 0);
+      if (marks <= 0) errors.push(`Question "${String(question.id).slice(0, 40)}" must have marks greater than zero.`);
+      totalMarks += marks;
+      if (Number(question.negativeMarks || 0) < 0) errors.push(`Question "${String(question.id).slice(0, 40)}" has invalid negative marks.`);
+      if (question.type === 'mcq') {
+        const options = (Array.isArray(question.options) ? question.options : []).map((option: any) => String(option).trim()).filter(Boolean);
+        if (options.length < 2) errors.push(`MCQ "${String(question.id).slice(0, 40)}" needs at least two options.`);
+        if (question.correctAnswer && !options.includes(String(question.correctAnswer).trim())) {
+          warnings.push(`MCQ "${String(question.id).slice(0, 40)}" correct answer is not one of its options.`);
+        }
+      } else if (!question.correctAnswer && !question.solution) {
+        warnings.push(`Subjective question "${String(question.id).slice(0, 40)}" has no model answer or solution.`);
+      }
+    }
+    if (totalMarks > 10000) errors.push('Total marks cannot exceed 10000.');
+    const passingMarks = Number(paper.passingMarks || 0);
+    if (passingMarks < 0) errors.push('Passing marks cannot be negative.');
+    if (passingMarks > totalMarks) errors.push('Passing marks cannot exceed total marks.');
+    if (paper.scheduledStart && paper.scheduledEnd) {
+      if (new Date(paper.scheduledEnd).getTime() < new Date(paper.scheduledStart).getTime()) {
+        errors.push('Schedule end must be after schedule start.');
+      }
+    }
+    return { ok: errors.length === 0, errors, warnings, totalMarks: Math.round(totalMarks * 100) / 100 };
+  }
+
+  async function countPublishedOnlinePapers(idToken: string, orgId: string, excludeId: string) {
+    const resp = await fetch(`${FIRESTORE_BASE}:runQuery`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'testPapers' }],
+          where: { fieldFilter: { field: { fieldPath: 'orgId' }, op: 'EQUAL', value: toFsValue(orgId) } },
+          limit: 300,
+        },
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!resp.ok) throw new Error(`Firestore query failed (${resp.status})`);
+    const rows = await resp.json().catch(() => []);
+    return (Array.isArray(rows) ? rows : [])
+      .filter((row: any) => row?.document)
+      .map((row: any) => ({ ...fromFsDoc(row.document), id: fromFsDoc(row.document).id || row.document.name?.split('/').pop() }))
+      .filter((paper: any) =>
+        paper.id !== excludeId &&
+        paper.status === 'published' &&
+        (paper.mode === 'online' || paper.mode === 'both')
+      ).length;
+  }
+
+  function buildPaperWritePayload(
+    input: any,
+    existing: any,
+    actorUserId: string,
+    questionIds: string[],
+    questions: any[],
+    sections: any[]
+  ) {
+    const totalMarks = Math.round(questions.reduce((sum, question) => sum + Number(question.marks || 0), 0) * 100) / 100;
+    if (totalMarks > 10000) {
+      throw Object.assign(new Error('Total marks cannot exceed 10000.'), { statusCode: 400 });
+    }
+    const passingMarks = Math.round(Math.max(0, Math.min(totalMarks, Number(input.passingMarks) || 0)) * 100) / 100;
+    const mode = ['online', 'offline', 'both'].includes(input.mode) ? input.mode : (existing?.mode || 'offline');
+    const status = ['draft', 'published', 'closed'].includes(input.status) ? input.status : 'draft';
+    const payload: any = {
+      id: clampText(input.id, 120),
+      orgId: clampText(input.orgId, 100),
+      branchId: clampText(input.branchId, 100) || clampText(existing?.branchId, 100) || 'main',
+      title: clampText(input.title, 200) || clampText(existing?.title, 200) || 'Untitled Test',
+      subject: clampText(input.subject, 100) || clampText(existing?.subject, 100) || 'General',
+      batchIds: (Array.isArray(input.batchIds) ? input.batchIds : (existing?.batchIds || []))
+        .filter((value: any) => typeof value === 'string')
+        .slice(0, 50),
+      mode,
+      durationMinutes: Math.max(1, Math.min(600, Math.round(Number(input.durationMinutes) || Number(existing?.durationMinutes) || 30))),
+      totalMarks,
+      passingMarks,
+      questionIds,
+      sections,
+      status,
+      version: Math.max(1, Math.min(1000, Math.round(Number(input.version) || Number(existing?.version) || 1))),
+      createdByTeacherId: clampText(existing?.createdByTeacherId, 128) || clampText(input.createdByTeacherId, 128) || actorUserId,
+      createdAt: clampText(existing?.createdAt, 64) || new Date().toISOString(),
+      showSolutionsAfterSubmit: input.showSolutionsAfterSubmit !== undefined
+        ? !!input.showSolutionsAfterSubmit
+        : (existing?.showSolutionsAfterSubmit ?? true),
+    };
+
+    const optionalTextFields: Record<string, number> = {
+      classGrade: 60,
+      examCategory: 80,
+      examName: 120,
+      instructions: 5000,
+      scheduledStart: 64,
+      scheduledEnd: 64,
+      formatDocumentId: 120,
+      approvedAt: 64,
+      approvedBy: 128,
+    };
+    for (const [key, max] of Object.entries(optionalTextFields)) {
+      const raw = input[key] !== undefined ? input[key] : existing?.[key];
+      if (raw === undefined || raw === null) continue;
+      const text = clampText(raw, max);
+      if (text) payload[key] = text;
+    }
+
+    const examId = input.examId !== undefined ? input.examId : existing?.examId;
+    if (typeof examId === 'string' && examId.trim()) payload.examId = clampText(examId, 120);
+
+    const formatProfile = input.formatProfile !== undefined ? input.formatProfile : existing?.formatProfile;
+    if (typeof formatProfile === 'string' && formatProfile.trim()) {
+      if (formatProfile.length > 8000) {
+        throw Object.assign(new Error('Stored format profile is too large (max 8000 characters).'), { statusCode: 400 });
+      }
+      payload.formatProfile = formatProfile;
+    }
+
+    const sourceDocumentIds = input.sourceDocumentIds !== undefined ? input.sourceDocumentIds : existing?.sourceDocumentIds;
+    if (Array.isArray(sourceDocumentIds)) {
+      payload.sourceDocumentIds = sourceDocumentIds.filter((value: any) => typeof value === 'string').slice(0, 50);
+    }
+
+    if (status === 'published') {
+      payload.approvedAt = clampText(input.approvedAt, 64) || clampText(existing?.approvedAt, 64) || new Date().toISOString();
+      payload.approvedBy = clampText(input.approvedBy, 128) || clampText(existing?.approvedBy, 128) || actorUserId;
+    }
+
+    return payload;
+  }
+
+  app.post('/api/exams/papers/save', express.json({ limit: '192kb' }), async (req, res) => {
+    try {
+      const idToken = readBearerToken(req);
+      if (!idToken) return res.status(401).json({ error: 'Authentication is required.' });
+      const actor = await resolveExamActor(idToken);
+      if (!actor) return res.status(401).json({ error: 'Invalid session.' });
+
+      const input = isObj(req.body?.paper) ? req.body.paper : null;
+      if (!input) return res.status(400).json({ error: 'paper is required.' });
+      const paperId = clampText(input.id, 120);
+      const orgId = clampText(input.orgId, 100);
+      if (!paperId) return res.status(400).json({ error: 'paper.id is required.' });
+      if (!orgId) return res.status(400).json({ error: 'paper.orgId is required.' });
+      if (!actorCanManageExamOrg(actor, orgId)) {
+        return res.status(403).json({ error: 'Not allowed to manage papers for this institute.' });
+      }
+
+      const existing = await fsGet(idToken, `testPapers/${encodeURIComponent(paperId)}`);
+      if (existing && existing.orgId !== orgId) {
+        return res.status(403).json({ error: 'Paper belongs to another institute.' });
+      }
+
+      const questionIds = uniqueIdList(input.questionIds, 300);
+      const { found, missing, foreign } = await loadOrgQuestionDocs(idToken, orgId, questionIds);
+      if (missing.length || foreign.length) {
+        return res.status(400).json({
+          error: 'Some selected questions are missing or belong to another institute.',
+          missing,
+          foreign,
+        });
+      }
+
+      const sections = sanitizePaperSections(input.sections, new Set(found.map(question => question.id)));
+      const payload = buildPaperWritePayload(input, existing, actor.userId, questionIds, found, sections);
+      let warnings: string[] = [];
+      if (payload.status === 'published') {
+        const validation = validatePaperForPublish(payload, found);
+        if (!validation.ok) {
+          return res.status(400).json({ error: 'Paper is not ready to publish.', errors: validation.errors, warnings: validation.warnings });
+        }
+        warnings = validation.warnings;
+      }
+
+      if (!existing) {
+        try {
+          const quota = await getOrgQuota(idToken, orgId);
+          const usage = await getUsageCounter(idToken, orgId);
+          if (quotaExceeded(quota.maxPapersPerMonth, Number(usage.papersCreated || 0) + 1)) {
+            return res.status(429).json({ error: 'Monthly paper creation quota reached for this plan.' });
+          }
+        } catch (error) {
+          console.warn('Quota check skipped (paper save):', error);
+        }
+      }
+
+      const saved = await fsSet(idToken, `testPapers/${encodeURIComponent(paperId)}`, payload, true);
+      if (!existing) {
+        try { await bumpUsageCounter(idToken, orgId, 'papersCreated', 1); }
+        catch (error) { console.warn('Usage bump failed (paper save):', error); }
+      }
+      await writeExamEvent(idToken, orgId, {
+        testPaperId: paperId,
+        actorUserId: actor.userId,
+        type: payload.status === 'published' ? 'published' : 'closed',
+        message: existing ? 'Paper saved by server' : 'Paper created by server',
+      });
+      return res.json({ ok: true, paper: { ...payload, ...saved }, warnings });
+    } catch (err: any) {
+      console.error('Paper save error:', err);
+      return res.status(err?.statusCode || 500).json({ error: err?.message || 'Could not save paper.' });
+    }
+  });
+
+  app.post('/api/exams/papers/publish', express.json({ limit: '8kb' }), async (req, res) => {
+    try {
+      const idToken = readBearerToken(req);
+      if (!idToken) return res.status(401).json({ error: 'Authentication is required.' });
+      const actor = await resolveExamActor(idToken);
+      if (!actor) return res.status(401).json({ error: 'Invalid session.' });
+
+      const paperId = clampText(req.body?.paperId, 120);
+      if (!paperId) return res.status(400).json({ error: 'paperId is required.' });
+      const shouldPublish = req.body?.publish !== false;
+
+      const paper = await fsGet(idToken, `testPapers/${encodeURIComponent(paperId)}`);
+      if (!paper) return res.status(404).json({ error: 'Test paper not found.' });
+      if (!actorCanManageExamOrg(actor, paper.orgId)) {
+        return res.status(403).json({ error: 'Not allowed to manage this paper.' });
+      }
+
+      const questionIds = uniqueIdList(paper.questionIds, 300);
+      const { found, missing, foreign } = await loadOrgQuestionDocs(idToken, paper.orgId, questionIds);
+      if (missing.length || foreign.length) {
+        return res.status(400).json({
+          error: 'This paper references missing or cross-institute questions.',
+          missing,
+          foreign,
+        });
+      }
+      const sections = sanitizePaperSections(paper.sections, new Set(found.map(question => question.id)));
+      const nextPayload = buildPaperWritePayload(
+        { ...paper, status: shouldPublish ? 'published' : 'draft' },
+        paper,
+        actor.userId,
+        questionIds,
+        found,
+        sections
+      );
+
+      let warnings: string[] = [];
+      if (shouldPublish) {
+        const validation = validatePaperForPublish(nextPayload, found);
+        if (!validation.ok) {
+          return res.status(400).json({ error: 'Paper is not ready to publish.', errors: validation.errors, warnings: validation.warnings });
+        }
+        warnings = validation.warnings;
+
+        if (nextPayload.mode === 'online' || nextPayload.mode === 'both') {
+          try {
+            const quota = await getOrgQuota(idToken, paper.orgId);
+            const limit = Number(quota.maxActiveOnlineTests);
+            if (Number.isFinite(limit) && limit >= 0) {
+              const active = await countPublishedOnlinePapers(idToken, paper.orgId, paperId);
+              if (active >= limit) {
+                return res.status(429).json({
+                  error: 'Active online test quota reached for this plan.',
+                  limit,
+                  active,
+                });
+              }
+            }
+          } catch (error) {
+            console.warn('Quota check skipped (paper publish):', error);
+          }
+        }
+      }
+
+      const saved = await fsSet(idToken, `testPapers/${encodeURIComponent(paperId)}`, nextPayload, true);
+      await writeExamEvent(idToken, paper.orgId, {
+        testPaperId: paperId,
+        actorUserId: actor.userId,
+        type: shouldPublish ? 'published' : 'closed',
+        message: shouldPublish ? 'Paper published' : 'Paper moved back to draft',
+      });
+      return res.json({ ok: true, paper: { ...nextPayload, ...saved }, warnings });
+    } catch (err: any) {
+      console.error('Paper publish error:', err);
+      return res.status(500).json({ error: 'Could not update paper status.' });
+    }
+  });
+
+  app.post('/api/exams/papers/answer-key', express.json({ limit: '8kb' }), async (req, res) => {
+    try {
+      const idToken = readBearerToken(req);
+      if (!idToken) return res.status(401).json({ error: 'Authentication is required.' });
+      const actor = await resolveExamActor(idToken);
+      if (!actor) return res.status(401).json({ error: 'Invalid session.' });
+
+      const paperId = clampText(req.body?.paperId, 120);
+      if (!paperId) return res.status(400).json({ error: 'paperId is required.' });
+
+      const paper = await fsGet(idToken, `testPapers/${encodeURIComponent(paperId)}`);
+      if (!paper) return res.status(404).json({ error: 'Test paper not found.' });
+      if (!actorCanManageExamOrg(actor, paper.orgId)) {
+        return res.status(403).json({ error: 'Not allowed to export this paper.' });
+      }
+
+      const questionIds = uniqueIdList(paper.questionIds, 300);
+      const { found, missing, foreign } = await loadOrgQuestionDocs(idToken, paper.orgId, questionIds);
+      if (missing.length || foreign.length) {
+        return res.status(400).json({
+          error: 'This paper references missing or cross-institute questions.',
+          missing,
+          foreign,
+        });
+      }
+
+      try {
+        const quota = await getOrgQuota(idToken, paper.orgId);
+        const usage = await getUsageCounter(idToken, paper.orgId);
+        if (quotaExceeded(quota.maxExamExportsPerMonth, Number(usage.exports || 0) + 1)) {
+          return res.status(429).json({ error: 'Monthly exam export quota reached for this plan.' });
+        }
+      } catch (error) {
+        console.warn('Quota check skipped (answer key):', error);
+      }
+
+      const questions = found.map(question => ({
+        id: question.id,
+        type: question.type,
+        subject: question.subject,
+        chapter: question.chapter,
+        topic: question.topic,
+        prompt: question.prompt,
+        promptHindi: question.promptHindi || undefined,
+        options: Array.isArray(question.options) ? question.options : undefined,
+        optionsHindi: Array.isArray(question.optionsHindi) ? question.optionsHindi : undefined,
+        marks: Number(question.marks || 0),
+        negativeMarks: Number(question.negativeMarks || 0),
+        correctAnswer: question.correctAnswer || '',
+        correctAnswerHindi: question.correctAnswerHindi || undefined,
+        solution: question.solution || undefined,
+        solutionHindi: question.solutionHindi || undefined,
+      }));
+
+      try { await bumpUsageCounter(idToken, paper.orgId, 'exports', 1); }
+      catch (error) { console.warn('Usage bump failed (answer key):', error); }
+      await writeExamEvent(idToken, paper.orgId, {
+        testPaperId: paperId,
+        actorUserId: actor.userId,
+        type: 'exported',
+        message: 'Answer key exported',
+      });
+      return res.json({ ok: true, paper, questions, generatedAt: new Date().toISOString() });
+    } catch (err: any) {
+      console.error('Answer key export error:', err);
+      return res.status(500).json({ error: 'Could not export answer key.' });
+    }
+  });
+
+  app.post('/api/exams/attempts/finalize', express.json({ limit: '8kb' }), async (req, res) => {
+    try {
+      const idToken = readBearerToken(req);
+      if (!idToken) return res.status(401).json({ error: 'Authentication is required.' });
+      const actor = await resolveExamActor(idToken);
+      if (!actor) return res.status(401).json({ error: 'Invalid session.' });
+
+      const attemptId = clampText(req.body?.attemptId, 200);
+      if (!attemptId) return res.status(400).json({ error: 'attemptId is required.' });
+      const attempt = await fsGet(idToken, `testAttempts/${encodeURIComponent(attemptId)}`);
+      if (!attempt) return res.status(404).json({ error: 'Attempt not found.' });
+      if (!actorCanManageExamOrg(actor, attempt.orgId)) {
+        return res.status(403).json({ error: 'Not allowed to grade this attempt.' });
+      }
+      if (attempt.status === 'in_progress') {
+        return res.status(400).json({ error: 'Attempt has not been submitted yet.' });
+      }
+
+      const paper = await fsGet(idToken, `testPapers/${encodeURIComponent(attempt.testPaperId)}`).catch(() => null);
+      const maxScore = Math.max(0, Number(attempt.maxScore) || Number(paper?.totalMarks) || 0);
+      const rawScore = Number(req.body?.finalScore);
+      if (!Number.isFinite(rawScore)) {
+        return res.status(400).json({ error: 'finalScore must be a number.' });
+      }
+      const score = Math.round(Math.max(0, Math.min(maxScore, rawScore)) * 100) / 100;
+      const teacherRemarks = clampText(req.body?.teacherRemarks, 200) || 'Manually reviewed online test';
+
+      const updated = {
+        ...attempt,
+        score,
+        status: 'graded',
+        submittedAt: attempt.submittedAt || new Date().toISOString(),
+      };
+      const saved = await fsSet(idToken, `testAttempts/${encodeURIComponent(attemptId)}`, updated, true);
+
+      if (attempt.examId) {
+        try {
+          const exam = await fsGet(idToken, `exams/${encodeURIComponent(attempt.examId)}`).catch(() => null);
+          const resultId = `er_${attempt.examId}_${attempt.studentId}`.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 200);
+          const existingResult = await fsGet(idToken, `examResults/${encodeURIComponent(resultId)}`).catch(() => null);
+          const totalMarks = Number(exam?.totalMarks || paper?.totalMarks || maxScore || 0);
+          const percentage = totalMarks > 0 ? Math.round((score / totalMarks) * 10000) / 100 : 0;
+          const grade = percentage >= 90 ? 'A+' : percentage >= 80 ? 'A' : percentage >= 70 ? 'B+' : percentage >= 60 ? 'B' : percentage >= 50 ? 'C' : percentage >= 33 ? 'D' : 'F';
+          await fsSet(idToken, `examResults/${encodeURIComponent(resultId)}`, {
+            id: resultId,
+            orgId: attempt.orgId,
+            examId: attempt.examId,
+            studentId: attempt.studentId,
+            batchId: existingResult?.batchId || (Array.isArray(paper?.batchIds) ? paper.batchIds[0] : '') || '',
+            marksObtained: Math.max(0, score),
+            totalMarks,
+            percentage,
+            grade,
+            rank: existingResult?.rank ?? null,
+            remarks: teacherRemarks,
+          }, true);
+        } catch (error) {
+          console.warn('Exam result sync skipped (finalize):', error);
+        }
+      }
+
+      await writeExamEvent(idToken, attempt.orgId, {
+        testPaperId: attempt.testPaperId,
+        studentId: attempt.studentId,
+        actorUserId: actor.userId,
+        type: 'finalized',
+        message: `Marks finalized: ${score}/${maxScore}`,
+      });
+      return res.json({ ok: true, attempt: { ...updated, ...saved } });
+    } catch (err: any) {
+      console.error('Attempt finalize error:', err);
+      return res.status(500).json({ error: 'Could not finalize attempt.' });
+    }
+  });
+
   const isProduction = process.env.NODE_ENV === 'production';
   if (!isProduction) {
     const vite = await createViteServer({

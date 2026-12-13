@@ -2060,8 +2060,9 @@ export const AdminDashboard: React.FC = () => {
             </div>
           </section>
 
-          {/* Compact KPI row — the four numbers an owner checks first */}
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+          {/* Compact KPI row — the four numbers an owner checks first.
+              `auto-grid` self-wraps to the card's own width (Modern Web Guidance). */}
+          <div className="auto-grid" style={{ '--auto-grid-min': '150px' } as React.CSSProperties}>
             <MetricCard
               label="Enrolled students"
               value={(totalStudents ?? 0).toLocaleString('en-IN')}

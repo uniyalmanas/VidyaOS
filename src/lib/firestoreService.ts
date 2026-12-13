@@ -1128,15 +1128,22 @@ export function subscribeToPtmEvents(onData: (events: PtmEvent[]) => void, orgId
 }
 
 /**
- * F8 — the bookable slots. `teacherId` is passed ONLY for a faculty session:
- * the `ptmSlots` read rule lets a teacher through solely when the query pins
- * `teacherId` to their own record, so faculty can never enumerate other
- * teachers' diaries (see firestore.rules). Everyone else reads the whole org.
+ * F8 — the bookable slots. Booking rows carry a child's name and the family's
+ * uid, so `ptmSlots` is no longer org-wide readable:
+ *
+ *   - desk/admin/platform owner  → whole (org) grid
+ *   - faculty                    → only their own diary column
+ *   - student/parent             → free slots + only their own bookings
+ *
+ * Firestore rules are not filters, so each audience gets the constrained
+ * listeners its read rule can prove and the results are merged by slot id.
  */
 export function subscribeToPtmSlots(
   onData: (slots: PtmSlot[]) => void,
   orgId?: string,
-  teacherId?: string
+  teacherId?: string,
+  bookerUserId?: string,
+  canReadAll = false
 ) {
   try {
     if (shouldUseMockFallbackOnly()) {
@@ -1144,26 +1151,52 @@ export function subscribeToPtmSlots(
       onData(fallback);
       return () => {};
     }
-    let targetRef = orgId
-      ? query(collection(db, 'ptmSlots'), where('orgId', '==', orgId), limit(1000))
-      : query(collection(db, 'ptmSlots'), limit(1000));
-    if (teacherId) {
-      targetRef = query(targetRef, where('teacherId', '==', teacherId));
-    }
-    return onSnapshot(
-      targetRef,
-      (snapshot) => {
-        if (!snapshot.empty) {
-          onData(snapshot.docs.map(d => d.data() as PtmSlot));
-        } else {
-          onData(developmentFallback(MOCK_PTM_SLOTS, orgId));
-        }
-      },
-      (error) => {
-        logListenerFallback('Real-time PTM slots', error);
-        onData(developmentFallback(MOCK_PTM_SLOTS, orgId));
+    const base = () =>
+      orgId
+        ? query(collection(db, 'ptmSlots'), where('orgId', '==', orgId), limit(1000))
+        : query(collection(db, 'ptmSlots'), limit(1000));
+
+    const targets: ReturnType<typeof base>[] = [];
+    if (canReadAll) {
+      targets.push(base());
+    } else {
+      if (teacherId) {
+        targets.push(query(base(), where('teacherId', '==', teacherId)));
       }
+      if (bookerUserId) {
+        targets.push(query(base(), where('status', '==', 'available')));
+        targets.push(query(base(), where('bookedByUserId', '==', bookerUserId)));
+      }
+      // Defensive: an unrecognised role still gets a read attempt (rules decide)
+      // rather than an empty calendar caused by a client-side gap.
+      if (targets.length === 0) targets.push(base());
+    }
+
+    const results: PtmSlot[][] = targets.map(() => []);
+    const emit = () => {
+      const merged = new Map<string, PtmSlot>();
+      results.flat().forEach(slot => merged.set(slot.id, slot));
+      onData(
+        merged.size > 0
+          ? [...merged.values()]
+          : developmentFallback(MOCK_PTM_SLOTS, orgId)
+      );
+    };
+    const unsubs = targets.map((target, index) =>
+      onSnapshot(
+        target,
+        (snapshot) => {
+          results[index] = snapshot.docs.map(d => d.data() as PtmSlot);
+          emit();
+        },
+        (error) => {
+          logListenerFallback('Real-time PTM slots', error);
+          results[index] = [];
+          emit();
+        }
+      )
     );
+    return () => unsubs.forEach(unsub => unsub());
   } catch (e) {
     const fallback = developmentFallback(MOCK_PTM_SLOTS, orgId);
     if (import.meta.env.DEV) console.error('Could not start PTM slot listener:', e);
@@ -2498,21 +2531,51 @@ function chatFallback<T>(items: T[]): T[] {
   return import.meta.env.DEV ? items : [];
 }
 
+/**
+ * VidyaChat channels. Firestore rules only let a member read a channel whose
+ * `allowedRoles` names their role — and a public channel stores every role in
+ * that list — so ONE `array-contains <role>` query is both correct and
+ * provable. Rules are not filters: an org-wide query would be denied the moment
+ * it touched a restricted channel.
+ */
 export function subscribeToChatChannels(
   onData: (channels: ChatChannel[]) => void,
   orgId?: string,
-  fallback: ChatChannel[] = []
+  fallback: ChatChannel[] = [],
+  role?: UserRole
 ) {
   try {
     if (shouldUseMockFallbackOnly()) {
       onData(chatFallback(fallback));
       return () => {};
     }
-    const targetRef = orgId
-      ? query(collection(db, 'chatChannels'), where('orgId', '==', orgId), limit(100))
-      : query(collection(db, 'chatChannels'), limit(100));
+    const base = () =>
+      orgId
+        ? query(collection(db, 'chatChannels'), where('orgId', '==', orgId), limit(100))
+        : query(collection(db, 'chatChannels'), limit(100));
+
+    // The platform owner is exempt from allowedRoles; a single unconstrained
+    // listener is both correct and cheaper for that account.
+    if (!role || role === 'PLATFORM_OWNER') {
+      return onSnapshot(
+        base(),
+        (snapshot) => {
+          if (!snapshot.empty) {
+            onData(snapshot.docs.map(d => d.data() as ChatChannel));
+          } else {
+            onData(chatFallback(fallback));
+          }
+        },
+        (error) => {
+          logListenerFallback('Real-time chat channels', error);
+          onData(chatFallback(fallback));
+        }
+      );
+    }
+
+    const target = query(base(), where('allowedRoles', 'array-contains', role));
     return onSnapshot(
-      targetRef,
+      target,
       (snapshot) => {
         if (!snapshot.empty) {
           onData(snapshot.docs.map(d => d.data() as ChatChannel));
@@ -2532,8 +2595,14 @@ export function subscribeToChatChannels(
   }
 }
 
+/**
+ * Messages for ONE channel. The `chatMessages` read rule reads the parent
+ * channel's visibility, so the query must pin `channelId` — an org-wide query
+ * would be denied the moment it hit a channel the caller cannot see.
+ */
 export function subscribeToChatMessages(
   onData: (messages: ChatMessage[]) => void,
+  channelId: string,
   orgId?: string,
   fallback: ChatMessage[] = []
 ) {
@@ -2542,16 +2611,26 @@ export function subscribeToChatMessages(
       onData(chatFallback(fallback));
       return () => {};
     }
+    if (!channelId) {
+      onData([]);
+      return () => {};
+    }
     // Newest-first off the wire (requires the chatMessages composite index),
     // reversed below so the UI receives chronological order.
     const targetRef = orgId
       ? query(
           collection(db, 'chatMessages'),
           where('orgId', '==', orgId),
+          where('channelId', '==', channelId),
           orderBy('createdAtMs', 'desc'),
           limit(200)
         )
-      : query(collection(db, 'chatMessages'), orderBy('createdAtMs', 'desc'), limit(200));
+      : query(
+          collection(db, 'chatMessages'),
+          where('channelId', '==', channelId),
+          orderBy('createdAtMs', 'desc'),
+          limit(200)
+        );
     return onSnapshot(
       targetRef,
       (snapshot) => {
